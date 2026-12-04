@@ -31,7 +31,7 @@ def sounds_js():
 
 def single(dst):
     html = open(os.path.join(PREVIEW, "index.html"), encoding="utf-8").read()
-    for js in ("assets.js", "sounds.js"):
+    for js in ("assets.js", "sounds.js", "gmod_model.js"):
         tag = '<script src="%s"></script>' % js
         body = open(os.path.join(PREVIEW, js), encoding="utf-8").read()
         assert tag in html, tag

@@ -96,6 +96,7 @@ body.cine .hud.fade { opacity: 0; pointer-events: none; }
 <script>THREE.UnrealBloomPass || document.write('<script src="vendor/UnrealBloomPass.js"><\/script>');</script>
 <script src="assets.js"></script>
 <script src="sounds.js"></script>
+<script src="gmod_model.js"></script>
 <script>
 "use strict";
 // =====================================================================================
@@ -353,78 +354,125 @@ function between(geo, a, b) {
   return geo;
 }
 
-class Ninja {
+// ---- le modele Garry's Mod converti (tools/convert_mdl.py) -----------------------------
+const GM = (() => {
+  const D = window.GMOD_MODEL;
+  const dec = (b64, T) => { const s = atob(b64); const u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return new T(u.buffer); };
+  const n = D.vertex.count;
+  const pos = dec(D.vertex.pos, Float32Array), nrm = dec(D.vertex.nrm, Float32Array), uv = dec(D.vertex.uv, Float32Array);
+  const bi = dec(D.vertex.bi, Uint8Array), bw = dec(D.vertex.bw, Float32Array);
+  // le modele compile regarde vers -y : le moteur le tourne de 90 degres pour qu'il regarde vers +x
+  const P = new Float32Array(n * 3), N = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) {
+    P[i * 3] = -pos[i * 3 + 1]; P[i * 3 + 1] = pos[i * 3]; P[i * 3 + 2] = pos[i * 3 + 2];
+    N[i * 3] = -nrm[i * 3 + 1]; N[i * 3 + 1] = nrm[i * 3]; N[i * 3 + 2] = nrm[i * 3 + 2];
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute("position", new THREE.BufferAttribute(P, 3));
+  geo.setAttribute("normal", new THREE.BufferAttribute(N, 3));
+  geo.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
+  geo.setAttribute("skinIndex", new THREE.Float32BufferAttribute(Array.from(bi), 4));
+  geo.setAttribute("skinWeight", new THREE.BufferAttribute(bw, 4));
+  const idx = [];
+  for (const m of D.meshes) for (const k of dec(m.index, Uint32Array)) idx.push(k);
+  geo.setIndex(idx);
+  const R90 = new THREE.Matrix4().makeRotationZ(Math.PI / 2);
+  const bones = D.bones.map((b) => ({ name: b.name, key: b.name.replace("ValveBiped.Bip01_", ""), parent: b.parent,
+    bind: new THREE.Matrix4().fromArray(b.bind).premultiply(R90) }));
+  const B = {}; bones.forEach((b, i) => B[b.key] = i);
+  const kids = bones.map(() => []); bones.forEach((b, i) => { if (b.parent >= 0) kids[b.parent].push(i); });
+  const SUBS = bones.map((_, i) => { const out = []; const st = [i]; while (st.length) { const k = st.pop(); out.push(k); st.push(...kids[k]); } return out; });
+  // texture de base (couleurs a plat) et rampe lightwarp (ombrage cartoon a une marche, comme en jeu)
+  const img = new Image(); img.src = "data:image/png;base64," + D.materials[0].base;
+  const tex = new THREE.Texture(img); tex.flipY = false; tex.encoding = THREE.sRGBEncoding; tex.anisotropy = 4;
+  img.onload = () => tex.needsUpdate = true;
+  let grad = null;
+  if (D.materials[0].lightwarp) {
+    const li = new Image(); li.src = "data:image/png;base64," + D.materials[0].lightwarp;
+    grad = new THREE.Texture(li); grad.minFilter = grad.magFilter = THREE.NearestFilter; grad.generateMipmaps = false; grad.flipY = false;
+    li.onload = () => {
+      // la rampe est sombre en valeur absolue : on la normalise pour que la zone eclairee vaille 1
+      const c = document.createElement("canvas"); c.width = li.width; c.height = 1;
+      const g = c.getContext("2d"); g.drawImage(li, 0, 0, li.width, 1, 0, 0, li.width, 1);
+      const d = g.getImageData(0, 0, li.width, 1); let mx = 1;
+      for (let i = 0; i < d.data.length; i += 4) mx = Math.max(mx, d.data[i], d.data[i + 1], d.data[i + 2]);
+      for (let i = 0; i < d.data.length; i += 4) for (let k = 0; k < 3; k++) d.data[i + k] = Math.min(255, d.data[i + k] * 255 * .62 / mx);   // zone eclairee a 62 %
+      g.putImageData(d, 0, 0); grad.image = c; grad.needsUpdate = true;
+    };
+  }
+  return { geo, bones, B, SUBS, tex, grad };
+})();
+
+// materiau cartoon : peau teintee par la couleur du joueur (alpha de la texture), comme $blendtintbybasealpha
+function toonMat(skinTint) {
+  const m = new THREE.MeshToonMaterial({ map: GM.tex, gradientMap: GM.grad, side: THREE.DoubleSide, skinning: true });
+  m.onBeforeCompile = (sh) => {
+    sh.uniforms.uSkin = { value: new THREE.Color(skinTint) };
+    sh.fragmentShader = "uniform vec3 uSkin;\n" + sh.fragmentShader.replace("#include <map_fragment>",
+      "#include <map_fragment>\n  diffuseColor.rgb *= mix(vec3(1.0), uSkin, step(0.5, texture2D(map, vUv).a));\n  diffuseColor.a = 1.0;");
+  };
+  return m;
+}
+const toonParts = {};
+function toonColor(hex) {
+  if (!toonParts[hex]) toonParts[hex] = new THREE.MeshToonMaterial({ color: hex, gradientMap: GM.grad });
+  return toonParts[hex];
+}
+
+let W = null;   // matrice du groupe "world" (Source -> three), connue apres le premier calcul
+class GChar {
   constructor(look) {
     this.look = look; this.pos = V(); this.yaw = 0; this.parts = [];
-    this.mats = BONES.map(() => new THREE.Matrix4());
-    this.invRest = REST.map((p) => new THREE.Matrix4().makeTranslation(-p.x, -p.y, -p.z));
+    this.B = GM.B; this.SUBS = GM.SUBS;
+    this.mats = GM.bones.map(() => new THREE.Matrix4());
+    this.invBind = GM.bones.map((b) => b.bind.clone().invert());
     this.breath = rand(0, 6);
     this.pose_ = { seiza: 0, look: 0, shake: 0, elder: 0, reach: 0, forehead: null };
-    this.mat = {};
-    this.build();
+    // corps : maillage skinne sur le squelette du modele
+    world.updateMatrixWorld(true);
+    W = world.matrixWorld.clone();
+    this.bones = GM.bones.map(() => { const b = new THREE.Bone(); b.matrixAutoUpdate = false; b.updateMatrixWorld = () => {}; return b; });
+    const inv = GM.bones.map((b) => new THREE.Matrix4().multiplyMatrices(W, b.bind).invert());
+    this.skel = new THREE.Skeleton(this.bones, inv);
+    this.body = new THREE.SkinnedMesh(GM.geo, toonMat(look.skin));
+    this.body.frustumCulled = false; this.body.castShadow = this.body.receiveShadow = true;
+    world.add(this.body);
+    this.body.bind(this.skel, W.clone());
+    // tete posee sur l'os Head1 (le corps converti n'en a pas : sur le serveur, la tete est un modele a part)
+    this.buildHead();
   }
-  m(color, rough = .85, sheen = 0) {
-    const k = color + ":" + rough;
-    if (!this.mat[k]) this.mat[k] = std(color, rough);
-    return this.mat[k];
+  // decalage entre le squelette de reference de la preview (REST) et celui du modele
+  offset(bone) {
+    const e = GM.bones[this.B[bone]].bind.elements, r = REST[BID[bone]];
+    return V(e[12] - r.x, e[13] - r.y, e[14] - r.z);
   }
   part(bone, geo, color, rough) {
-    const mm = new THREE.Mesh(geo, typeof color === "object" ? color : this.m(color, rough));
+    const d = this.offset(bone); geo.translate(d.x, d.y, d.z);
+    const mat = typeof color === "object" ? color : toonColor(color);
+    const mm = new THREE.Mesh(geo, mat);
     mm.matrixAutoUpdate = false; mm.castShadow = true; mm.receiveShadow = true;
-    world.add(mm); this.parts.push({ m: mm, b: BID[bone] }); return mm;
+    world.add(mm); this.parts.push({ m: mm, b: this.B[bone] }); return mm;
   }
-  limb(bone, a, b, r1, r2, color, rough) { return this.part(bone, between(capsuleGeo(r1, r2, dist(REST[BID[a]], REST[BID[b]])), REST[BID[a]], REST[BID[b]]), color, rough); }
-  ell(bone, c, sx, sy, sz, color, rough) { const g = new THREE.SphereGeometry(1, 24, 16); g.scale(sx, sy, sz); g.translate(c.x, c.y, c.z); return this.part(bone, g, color, rough); }
-  build() {
+  buildHead() {
     const L = this.look;
-    // bassin et jambes : hakama large
-    this.ell("Pelvis", V(0, 0, 37.5), 7.2, 8.8, 6, L.hakama);
-    // haut : kimono croise, ceinture
-    this.limb("Spine", "Spine", "Spine1", 6.6, 6.8, L.top);
-    this.ell("Spine2", V(0.2, 0, 51), 6.4, 8.4, 8.6, L.top);
-    this.ell("Spine4", V(0, 0, 57.4), 4.6, 7.8, 3.6, L.top);
-    const obi = new THREE.CylinderGeometry(7.4, 7.4, 3.6, 24); obi.rotateX(Math.PI / 2); obi.scale(.95, 1.2, 1); obi.translate(0, 0, 43.5);
-    this.part("Spine", obi, L.obi);
-    // col croise (bande plus sombre en V)
-    for (const y of [-1, 1]) {
-      const c = new THREE.BoxGeometry(1, 1.5, 12); c.rotateX(rad(-y * 24)); c.translate(6.2, y * 2.2, 54); this.part("Spine2", c, L.collar);
-    }
-    this.limb("Neck1", "Neck1", "Head1", 2.1, 2.1, L.skin, .6);
-    const head = new THREE.SphereGeometry(4.4, 32, 24); head.scale(1.05, .95, 1.08); head.translate(0.4, 0, 67.6);
-    this.part("Head1", head, L.skin, .6);
-    // visage peint : yeux Byakugan (iris tres pales, sans pupille), sourcils, nez, bouche
-    const face = this.part("Head1", headPatch(-70, 70, 65.0, 70.0, .06), new THREE.MeshStandardMaterial({
-      map: faceTex(L.elderFace), transparent: true, alphaTest: .04, roughness: .55, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }));
+    const head = new THREE.SphereGeometry(4.4, 40, 30); head.scale(1.05, .95, 1.08); head.translate(0.4, 0, 67.6);
+    this.part("Head1", head, L.skinHex);
+    const face = this.part("Head1", headPatch(-70, 70, 65.0, 70.0, .06), new THREE.MeshToonMaterial({
+      map: faceTex(L.elderFace), gradientMap: GM.grad, transparent: true, alphaTest: .04, side: THREE.DoubleSide,
+      polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }));
     face.castShadow = false;
     L.hair(this);
-    for (const s of ["R", "L"]) {
-      const side = s === "R" ? -1 : 1;
-      // manches larges
-      this.limb(s + "_UpperArm", s + "_UpperArm", s + "_Forearm", 2.9, 2.8, L.top);
-      this.limb(s + "_Forearm", s + "_Forearm", s + "_Hand", 2.7, 2.3, L.sleeve);
-      this.limb(s + "_Forearm", s + "_Forearm", s + "_Hand", 1.8, 1.55, L.skin, .6);
-      const palm = new THREE.BoxGeometry(3.3, 1.35, 4.2); palm.translate(-0.15, side * 8.5, 32.3); this.part(s + "_Hand", palm, L.skin, .6);
-      for (let f = 0; f < 5; f++) {
-        const n = s + "_Finger" + f, r = f === 0 ? .62 : .5;
-        this.limb(n, n, n + "1", r, r, L.skin, .6);
-        this.limb(n + "1", n + "1", n + "2", r, r * .95, L.skin, .6);
-        const a = REST[BID[n + "1"]], b = REST[BID[n + "2"]];
-        this.part(n + "2", between(capsuleGeo(r * .95, r * .8, 1.1), b, add(b, mul(nrm(sub(b, a)), 1.1))), L.skin, .6);
-      }
-      this.limb(s + "_Thigh", s + "_Thigh", s + "_Calf", 5.2, 4.9, L.hakama);
-      this.limb(s + "_Calf", s + "_Calf", s + "_Foot", 4.8, 4.2, L.hakama);
-      const tabi = new THREE.BoxGeometry(8.6, 3.4, 2.8); tabi.translate(2.4, side * 4, 2.1); this.part(s + "_Foot", tabi, L.tabi);
-    }
   }
   root() { const m = new THREE.Matrix4().makeRotationZ(rad(this.yaw)); m.setPosition(this.pos.x, this.pos.y, this.pos.z); return m; }
+  partMatrix(bone) { const b = this.B[bone]; return new THREE.Matrix4().multiplyMatrices(this.mats[b], this.invBind[b]); }
   P(b) { const e = this.mats[b].elements; return V(e[12], e[13], e[14]); }
   rotAxis(b, axis, ang, pivot) { if (Math.abs(ang) < 1e-7) return; this.rotM(b, new THREE.Matrix4().makeRotationAxis(nrm(axis), ang), pivot); }
   rotM(b, R, pivot) {
     const rp = pivot.clone().applyMatrix4(R);
     const D = R.clone().setPosition(pivot.x - rp.x, pivot.y - rp.y, pivot.z - rp.z);
-    for (const k of SUB[b]) this.mats[k].premultiply(D);
+    for (const k of this.SUBS[b]) this.mats[k].premultiply(D);
   }
-  translate(off) { const D = new THREE.Matrix4().makeTranslation(off.x, off.y, off.z); for (const k of SUB[BID.Pelvis]) this.mats[k].premultiply(D); }
+  translate(off) { const D = new THREE.Matrix4().makeTranslation(off.x, off.y, off.z); for (const k of this.SUBS[this.B.Pelvis]) this.mats[k].premultiply(D); }
   rotBetween(b, from, to, pivot, w = 1) {
     from = nrm(from); to = nrm(to);
     const ax = crs(from, to), s = len(ax), c = clamp(dot(from, to), -1, 1);
@@ -459,7 +507,7 @@ class Ninja {
   }
   // portage de Hand() de cl_pose.lua
   hand(s, dir, palmT, w, extend) {
-    const b = BID, side = s === "R" ? 1 : -1;
+    const b = this.B, side = s === "R" ? 1 : -1;
     const hp = this.P(b[s + "_Hand"]), mid = this.P(b[s + "_Finger2"]);
     const f = nrm(sub(mid, hp)), across = sub(this.P(b[s + "_Finger1"]), this.P(b[s + "_Finger4"]));
     let palm = side > 0 ? mul(crs(f, across), -1) : crs(f, across);
@@ -481,7 +529,7 @@ class Ninja {
   }
   // portage de Seiza() de cl_pose.lua
   seiza(w, look, shake, t) {
-    const b = BID, O = this.pos, F = fwd(this.yaw), U = UP, Rt = crs(F, U);
+    const b = this.B, O = this.pos, F = fwd(this.yaw), U = UP, Rt = crs(F, U);
     const hip0 = this.P(b.R_Thigh), L1 = dist(hip0, this.P(b.R_Calf)), L2 = dist(this.P(b.R_Calf), this.P(b.R_Foot));
     const drop = Math.max(0, (hip0.z - O.z) - 10.5);
     this.translate(mul(add(mul(U, -drop), mul(F, -L1 * .35)), w));
@@ -509,7 +557,7 @@ class Ninja {
   }
   // portage de Elder() de cl_pose.lua
   elder(w, reach, forehead, hover = 0) {
-    const b = BID, F = fwd(this.yaw);
+    const b = this.B, F = fwd(this.yaw);
     if (reach > 0) this.rotAxis(b.Spine, nrm(crs(UP, F)), rad(14) * reach * w, this.P(b.Spine));
     const neck = this.P(b.Neck1), up = nrm(sub(neck, this.P(b.Spine)));
     const fw = nrm(sub(F, mul(up, dot(F, up)))), rt = crs(fw, up);
@@ -527,23 +575,26 @@ class Ninja {
     this.twoBone(b.L_UpperArm, b.L_Forearm, b.L_Hand, back, sub(mul(rt, -1), mul(fw, .5)), w * .85);
   }
   pose(t) {
-    const R = this.root();
-    for (let i = 0; i < BONES.length; i++) this.mats[i].makeTranslation(REST[i].x, REST[i].y, REST[i].z).premultiply(R);
-    const F = fwd(this.yaw), Rt = crs(F, UP), b = BID;
-    // repos : respiration, bras le long du corps, doigts detendus
+    const R = this.root(), b = this.B;
+    for (let i = 0; i < this.mats.length; i++) this.mats[i].multiplyMatrices(R, GM.bones[i].bind);
+    const F = fwd(this.yaw), Rt = crs(F, UP);
+    // le modele est en pose A : on laisse retomber les bras le long du corps, doigts detendus
     this.rotAxis(b.Spine, Rt, rad(1.2 * Math.sin(t * 1.6 + this.breath)), this.P(b.Spine));
     for (const s of ["R", "L"]) {
       const side = s === "R" ? 1 : -1;
-      this.rotAxis(b[s + "_UpperArm"], F, rad(9) * side, this.P(b[s + "_UpperArm"]));
-      this.rotAxis(b[s + "_Forearm"], Rt, -rad(12), this.P(b[s + "_Forearm"]));
-      for (let f = 1; f < 5; f++) this.curl([b[s + "_Finger" + f], b[s + "_Finger" + f + "1"], b[s + "_Finger" + f + "2"]], mul(Rt, -side), [18, 22, 14], 1);
+      this.aim(b[s + "_UpperArm"], b[s + "_Forearm"], nrm(add(mul(UP, -1), add(mul(Rt, side * .2), mul(F, .03)))));
+      this.aim(b[s + "_Forearm"], b[s + "_Hand"], nrm(add(mul(UP, -.92), add(mul(F, .3), mul(Rt, side * .04)))));
+      for (let f = 1; f < 5; f++) {
+        const ids = [b[s + "_Finger" + f], b[s + "_Finger" + f + "1"], b[s + "_Finger" + f + "2"]];
+        if (ids.every((x) => x !== undefined)) this.curl(ids, mul(Rt, -side), [18, 22, 14], 1);
+      }
     }
     const p = this.pose_;
     if (p.seiza > .001) this.seiza(p.seiza, p.look, p.shake, t);
     if (p.elder > .001) this.elder(p.elder, p.reach, p.forehead, p.hover || 0);
-    for (const q of this.parts) { q.m.matrix.multiplyMatrices(this.mats[q.b], this.invRest[q.b]); q.m.matrixWorldNeedsUpdate = true; }
+    for (let i = 0; i < this.bones.length; i++) this.bones[i].matrixWorld.multiplyMatrices(W, this.mats[i]);
+    for (const q of this.parts) { q.m.matrix.multiplyMatrices(this.mats[q.b], this.invBind[q.b]); q.m.matrixWorldNeedsUpdate = true; }
   }
-  head() { return this.mats[BID.Head1]; }
 }
 
 // coiffures : longs cheveux noirs attaches bas (branche secondaire), cheveux blancs (ancien)
@@ -622,15 +673,15 @@ function longHair(color, ponytail) {
   };
 }
 const LOOKS = {
-  branch: { skin: 0xe8c3a2, top: 0xe9e6df, sleeve: 0xe2dfd6, collar: 0x9aa0aa, obi: 0x2b2c33, hakama: 0x23252c, tabi: 0xe6e3dc, hairC: 0x15151a },
-  elder: { elderFace: true, skin: 0xdcb595, top: 0x6a4d3b, sleeve: 0x5f4535, collar: 0xd8d0c0, obi: 0x2a2018, hakama: 0x2f2620, tabi: 0xe0dcd2, hairC: 0xd5d6d9 },
+  branch: { skin: 0xf0c9a6, skinHex: 0xf0c9a6, hairC: 0x15151a },
+  elder: { elderFace: true, skin: 0xe2b896, skinHex: 0xe2b896, hairC: 0xd5d6d9 },
 };
 LOOKS.branch.hair = longHair(0x15151a, true);
 LOOKS.elder.hair = longHair(0xd5d6d9, true);
 
-const target = new Ninja(LOOKS.branch);   // membre de la branche secondaire
+const target = new GChar(LOOKS.branch);   // membre de la branche secondaire
 target.pos = V(0, 0, 0); target.yaw = 180;
-const elderN = new Ninja(LOOKS.elder);    // ancien de la branche principale
+const elderN = new GChar(LOOKS.elder);    // ancien de la branche principale
 elderN.pos = V(-C.ElderDistance, 0, 0); elderN.yaw = 0;
 
 // =====================================================================================
@@ -695,8 +746,8 @@ const sealLight = new THREE.PointLight(0x9dff7a, 0, 45, 2); world.add(sealLight)
 // point du front (coordonnees monde Source) a l'abscisse u du sceau
 function sealPoint(u) {
   const half = (C.SealWidth / 2) / 4.2, th = (0.5 - u) * 2 * half, k = Math.sqrt(1 - (C.SealUp / 4.75) ** 2);
-  const p = V(0.4 + Math.cos(th) * (4.62 * k + .4), -Math.sin(th) * (4.18 * k + .4), 67.6 + C.SealUp);
-  return p.applyMatrix4(new THREE.Matrix4().multiplyMatrices(target.head(), target.invRest[BID.Head1]));
+  const p = add(V(0.4 + Math.cos(th) * (4.62 * k + .4), -Math.sin(th) * (4.18 * k + .4), 67.6 + C.SealUp), target.offset("Head1"));
+  return p.applyMatrix4(target.partMatrix("Head1"));
 }
 
 // =====================================================================================
