@@ -10,7 +10,9 @@ HYUGA.Config = {
 	RequireConsent = true,  -- la cible doit accepter (touche Utiliser / E). Les bots acceptent seuls.
 	ConsentTime    = 15,    -- temps pour accepter (s)
 	AllowedGroups  = {},    -- groupes autorises a apposer le sceau ; vide = quiconque a l'arme
-	Persist        = true,  -- le sceau reste apres deconnexion (sauvegarde serveur)
+	Persist        = true,  -- le sceau est a vie : sauvegarde serveur, il reste apres mort, deconnexion, redemarrage
+	AllowRemove    = false, -- false : le clic droit de l'arme n'efface pas le sceau (seule la commande
+	                        --         superadmin hyuga_seal_remove le peut). true : la branche principale peut l'effacer.
 
 	-- Durees des etapes (s)
 	PrepTime       = 1.3,   -- la cible s'assoit en seiza, l'ancien forme le sceau

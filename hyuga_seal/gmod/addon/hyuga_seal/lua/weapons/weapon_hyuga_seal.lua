@@ -1,12 +1,12 @@
 -- Juinjutsu : Kago no Tori (sceau de l'oiseau en cage, branche principale Hyuga)
 --   Clic gauche : grave le sceau sur le front du joueur vise (il doit accepter)
---   Clic droit  : efface le sceau du joueur vise
+--   Clic droit  : efface le sceau du joueur vise (si AllowRemove = true ; le sceau est a vie par defaut)
 AddCSLuaFile()
 
 SWEP.PrintName = "Sceau de l'oiseau en cage"
 SWEP.Author = "Hyuga Seal pack"
 SWEP.Category = "Naruto - Clan Hyuga"
-SWEP.Instructions = "Clic gauche : apposer le sceau au joueur vise | Clic droit : effacer son sceau"
+SWEP.Instructions = "Clic gauche : apposer le sceau au joueur vise. Le sceau est a vie."
 SWEP.Spawnable = true
 SWEP.AdminOnly = true
 SWEP.Slot = 4
@@ -64,6 +64,7 @@ function SWEP:DrawHUD()
 	if HYUGA.RiteOf(self:GetOwner()) then return end
 	draw.SimpleTextOutlined("Sceau de l'oiseau en cage", "DermaLarge", ScrW() / 2, ScrH() - 140,
 		Color(200, 255, 180), TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER, 2, Color(0, 0, 0, 200))
-	draw.SimpleTextOutlined("Clic gauche : apposer le sceau au joueur vise    Clic droit : l'effacer", "DermaDefault",
+	draw.SimpleTextOutlined(HYUGA.Config.AllowRemove and "Clic gauche : apposer le sceau au joueur vise    Clic droit : l'effacer"
+		or "Clic gauche : apposer le sceau au joueur vise    Le sceau est a vie", "DermaDefault",
 		ScrW() / 2, ScrH() - 110, Color(210, 215, 205), TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER, 1, Color(0, 0, 0, 200))
 end

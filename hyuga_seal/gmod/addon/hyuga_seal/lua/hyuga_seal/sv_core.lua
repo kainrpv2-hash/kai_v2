@@ -53,6 +53,11 @@ function HYUGA.SetSealed(ply, on)
 	end
 end
 
+-- a chaque reapparition, on reapplique le sceau sauvegarde (certains gamemodes remettent les variables a zero)
+hook.Add("PlayerSpawn", "HyugaSeal_Respawn", function(ply)
+	if C.Persist and ply:GetPData(PDATA) == "1" and not ply:GetNW2Bool("HyugaSeal") then ply:SetNW2Bool("HyugaSeal", true) end
+end)
+
 hook.Add("PlayerInitialSpawn", "HyugaSeal_Restore", function(ply)
 	if C.Persist and ply:GetPData(PDATA) == "1" then ply:SetNW2Bool("HyugaSeal", true) end
 	-- un joueur qui arrive pendant une ceremonie la voit aussi
@@ -142,7 +147,12 @@ function HYUGA.Cancel(ply)
 end
 
 function HYUGA.Remove(caster, target)
-	if not HYUGA.CanApply(caster) or not HYUGA.IsSealed(target) then return end
+	if not HYUGA.IsSealed(target) then return end
+	if not C.AllowRemove then
+		caster:ChatPrint("[Hyuga] Le sceau de l'oiseau en cage est a vie : il ne s'efface pas.")
+		return
+	end
+	if not HYUGA.CanApply(caster) then return end
 	HYUGA.SetSealed(target, false)
 	caster:ChatPrint("[Hyuga] Le sceau de " .. target:Nick() .. " a ete efface.")
 	target:ChatPrint("[Hyuga] Ton sceau a ete efface.")
@@ -215,7 +225,7 @@ local function FindPlayer(name)
 end
 
 concommand.Add("hyuga_seal_remove", function(ply, _, args)
-	if IsValid(ply) and not ply:IsAdmin() then return end
+	if IsValid(ply) and not ply:IsSuperAdmin() then return end
 	local t = FindPlayer(args[1])
 	if not t then return end
 	HYUGA.SetSealed(t, false)

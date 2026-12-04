@@ -90,11 +90,10 @@ HYUGA.DrawSealStrip = DrawSealStrip
 
 local WHITE = Color(255, 255, 255)
 
-hook.Add("PostPlayerDraw", "HyugaSeal_Forehead", function(ply)
-	if not GetConVar("hyuga_seal_draw"):GetBool() then return end
-	local rite = Rites[ply]
+-- Dessine le sceau sur le front d'un personnage (joueur ou cadavre)
+local function DrawSealOn(ply, rite, sealed)
 	local drawing = rite and rite.phase == HYUGA.PH_MARK
-	if not HYUGA.IsSealed(ply) and not drawing then return end
+	if not sealed and not drawing then return end
 	local c, f, r, u = HYUGA.ForeheadFrame(ply)
 	if not c then return end
 	local now = CurTime()
@@ -127,6 +126,20 @@ hook.Add("PostPlayerDraw", "HyugaSeal_Forehead", function(ply)
 		local sc = C.SealColor
 		render.DrawSprite(edge + f * 0.6, 4.5 + math.random() * 1.5, 4.5 + math.random() * 1.5, Color(sc.r, sc.g, sc.b, 255))
 		render.DrawSprite(edge + f * 0.6, 1.8, 1.8, Color(255, 255, 255, 255))
+	end
+end
+
+hook.Add("PostPlayerDraw", "HyugaSeal_Forehead", function(ply)
+	if not GetConVar("hyuga_seal_draw"):GetBool() then return end
+	DrawSealOn(ply, Rites[ply], HYUGA.IsSealed(ply))
+end)
+
+-- Le sceau est a vie : il reste aussi sur le cadavre du joueur
+hook.Add("CreateClientsideRagdoll", "HyugaSeal_Ragdoll", function(ent, rag)
+	if not IsValid(ent) or not IsValid(rag) or not ent:IsPlayer() or not HYUGA.IsSealed(ent) then return end
+	rag.RenderOverride = function(self)
+		self:DrawModel()
+		if GetConVar("hyuga_seal_draw"):GetBool() then DrawSealOn(self, nil, true) end
 	end
 end)
 

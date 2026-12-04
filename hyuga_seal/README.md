@@ -20,7 +20,9 @@ Fan-art non commercial. Naruto © Masashi Kishimoto / Shueisha / Studio Pierrot.
 2. Elle s'assoit en seiza. L'ancien forme le sceau à une main.
 3. Une aura de chakra bleu, discrète, monte autour de la cible.
 4. L'ancien pose deux doigts sur le front, puis le sceau se grave de gauche à droite.
-5. Éclat final, puis l'aura se dissipe. Le sceau reste sur le front et il est sauvegardé.
+5. Éclat final, puis l'aura se dissipe.
+
+Le sceau est **à vie** : il reste sur le front après la mort (il est aussi dessiné sur le cadavre), à chaque réapparition, après une déconnexion ou un redémarrage du serveur (sauvegarde par SteamID), et même après un changement de modèle. Le clic droit de l'arme ne l'efface pas (`AllowRemove = false` dans `sh_config.lua`) ; seule la commande superadmin `hyuga_seal_remove <nom>` peut le retirer, en cas d'erreur.
 
 ## Preview
 

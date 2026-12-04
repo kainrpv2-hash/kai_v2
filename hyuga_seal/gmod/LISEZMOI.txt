@@ -28,7 +28,7 @@ En jeu
   Menu Q > Armes > "Naruto - Clan Hyuga" > Sceau de l'oiseau en cage   (arme reservee aux admins)
 
       Clic gauche   apposer le sceau au joueur vise (a moins de 130 u)
-      Clic droit    effacer le sceau du joueur vise
+      Clic droit    effacer le sceau du joueur vise (desactive par defaut : le sceau est a vie)
 
   Deroulement (environ 8 s) :
     0. La cible voit une demande au centre de l'ecran : E pour accepter, R pour refuser (15 s).
@@ -41,8 +41,13 @@ En jeu
        Le sceau se dessine sur le front de gauche a droite, comme dans la video : trait,
        volute, X, volute, trait. Lueur verte, point de feu qui trace le dessin.
     4. Eclat final : onde de choc, flash vert au front, l'aura se dissipe.
-  Le sceau reste ensuite sur le front du joueur (il prend la lumiere ambiante, avec une
-  faible lueur verte). Il est sauvegarde : il reste apres deconnexion et redemarrage.
+  Le sceau est ensuite A VIE sur le front du joueur (il prend la lumiere ambiante, avec une
+  faible lueur verte) :
+    - il reste apres la mort (il est aussi dessine sur le cadavre) et a chaque reapparition,
+    - il reste apres deconnexion et redemarrage du serveur (sauvegarde par SteamID),
+    - il suit le joueur quand il change de modele ou de metier,
+    - le clic droit de l'arme ne l'efface pas (AllowRemove = false). Seule la commande
+      superadmin hyuga_seal_remove peut le retirer, en cas d'erreur.
 
   La cible et l'ancien ont une camera de cinema pendant la ceremonie (plan large, travelling
   dans l'aura, gros plan sur le front, recul) avec bandes noires 2.35:1. Les joueurs autour
@@ -58,7 +63,7 @@ Reglages
 
   Commandes console (admin / serveur) :
     hyuga_seal_give <nom>      donner le sceau sans ceremonie
-    hyuga_seal_remove <nom>    retirer le sceau
+    hyuga_seal_remove <nom>    retirer le sceau (superadmin uniquement, en cas d'erreur)
   Commande client :
     hyuga_seal_draw 0|1        masquer / afficher les sceaux (si un bandeau frontal le cache deja)
 
