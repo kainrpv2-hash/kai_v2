@@ -527,17 +527,46 @@ class GChar {
     const B2 = this.P(b), C2 = this.P(c);
     this.rotBetween(b, sub(C2, B2), sub(add(A, mul(dir, d)), B2), B2);
   }
-  curl(ids, palm, angs, w) {
-    let seg = null;
-    for (let i = 0; i < 3; i++) {
-      const p = this.P(ids[i]);
-      if (i < 2) seg = sub(this.P(ids[i + 1]), p);
-      const ax = crs(seg, palm);
-      if (len(ax) > 1e-4) this.rotAxis(ids[i], ax, rad(angs[i]) * w, p);
+  // Pose des doigts (portage de Fingers() de cl_pose.lua). Chaque phalange plie autour de sa
+  // propre charniere (axe Z de l'os, oriente vers la paume) jusqu'a l'angle voulu par rapport a la
+  // phalange precedente : la pose ne depend pas de l'animation de depart et un doigt tres replie
+  // ne se rouvre pas (l'ancien calcul s'inversait des que le doigt depassait la paume).
+  // angs[k] = [base, milieu, bout] en degres pour le doigt k (0 = pouce : ajoute a la pose de depart).
+  fingers(s, angs, w) {
+    const b = this.B, col = (i, c) => { const e = this.mats[i].elements; return nrm(V(e[c * 4], e[c * 4 + 1], e[c * 4 + 2])); };
+    const hp = this.P(b[s + "_Hand"]), f = nrm(sub(this.P(b[s + "_Finger2"]), hp));
+    const across = sub(this.P(b[s + "_Finger1"]), this.P(b[s + "_Finger4"]));
+    let palm = s === "R" ? mul(crs(f, across), -1) : crs(f, across);
+    palm = nrm(sub(palm, mul(f, dot(palm, f))));
+    for (let k = 0; k < 5; k++) {
+      const ids = [b[s + "_Finger" + k], b[s + "_Finger" + k + "1"], b[s + "_Finger" + k + "2"]];
+      if (!angs[k] || ids.some((x) => x === undefined)) continue;
+      const k0 = nrm(crs(col(ids[0], 0), palm));     // charniere de base : la rotation amene le doigt vers la paume
+      let prev = f;
+      for (let i = 0; i < 3; i++) {
+        const X = col(ids[i], 0), Z = col(ids[i], 2), d = dot(Z, k0);
+        const hinge = Math.abs(d) > .7 ? mul(Z, Math.sign(d)) : k0;
+        const bend = k === 0 ? 0 : Math.atan2(dot(hinge, crs(prev, X)), dot(prev, X));
+        this.rotAxis(ids[i], hinge, (rad(angs[k][i]) - bend) * w, this.P(ids[i]));
+        prev = col(ids[i], 0);
+      }
     }
+    return palm;
+  }
+  // sceau a une main : le pouce vient se poser sur l'annulaire replie
+  thumbOver(s, w) {
+    const b = this.B, t = [b[s + "_Finger0"], b[s + "_Finger01"], b[s + "_Finger02"]], ring = b[s + "_Finger31"];
+    if (t.some((x) => x === undefined) || ring === undefined) return;
+    const hp = this.P(b[s + "_Hand"]), f = nrm(sub(this.P(b[s + "_Finger2"]), hp));
+    const across = sub(this.P(b[s + "_Finger1"]), this.P(b[s + "_Finger4"]));
+    let palm = s === "R" ? mul(crs(f, across), -1) : crs(f, across);
+    palm = nrm(sub(palm, mul(f, dot(palm, f))));
+    const goal = add(this.P(ring), mul(palm, .9));          // sur la phalange du milieu de l'annulaire, cote paume
+    this.aim(t[0], t[1], sub(goal, this.P(t[0])), w);
+    this.aim(t[1], t[2], sub(goal, this.P(t[1])), w);
   }
   // portage de Hand() de cl_pose.lua
-  hand(s, dir, palmT, w, extend) {
+  hand(s, dir, palmT, w) {
     const b = this.B, side = s === "R" ? 1 : -1;
     const hp = this.P(b[s + "_Hand"]), mid = this.P(b[s + "_Finger2"]);
     const f = nrm(sub(mid, hp)), across = sub(this.P(b[s + "_Finger1"]), this.P(b[s + "_Finger4"]));
@@ -549,14 +578,6 @@ class GChar {
     const Bd = new THREE.Matrix4().makeBasis(dir, palmT, crs(dir, palmT));
     const q = new THREE.Quaternion().setFromRotationMatrix(Bd.multiply(Bc.transpose()));
     this.rotM(b[s + "_Hand"], new THREE.Matrix4().makeRotationFromQuaternion(new THREE.Quaternion().slerp(q, w)), hp);
-    const pn = nrm(lerpV(palm, palmT, w));
-    const fing = (k) => [b[s + "_Finger" + k], b[s + "_Finger" + k + "1"], b[s + "_Finger" + k + "2"]];
-    if (extend) {
-      for (const k of [1, 2]) { const ids = fing(k); this.aim(ids[0], ids[1], dir, w); this.aim(ids[1], ids[2], dir, w); }
-      this.curl(fing(3), pn, [78, 88, 60], w); this.curl(fing(4), pn, [82, 88, 60], w); this.curl(fing(0), pn, [35, 40, 25], w);
-    } else {
-      for (let k = 1; k < 5; k++) this.curl(fing(k), pn, [10, 12, 8], w);
-    }
   }
   // portage de Seiza() de cl_pose.lua
   seiza(w, look, shake, t) {
@@ -583,7 +604,7 @@ class GChar {
       const side = s === "R" ? 1 : -1, hip = this.P(b[s + "_Thigh"]);
       const wrist = add(add(add(hip, mul(F, L1 * .45)), mul(U, 4.5)), mul(Rt, side * 1.2));
       this.twoBone(b[s + "_UpperArm"], b[s + "_Forearm"], b[s + "_Hand"], wrist, sub(mul(Rt, side), mul(F, .4)), w);
-      this.hand(s, sub(F, mul(U, .25)), mul(U, -1), w, false);
+      this.hand(s, sub(F, mul(U, .25)), mul(U, -1), w);
     }
   }
   // portage de Elder() de cl_pose.lua
@@ -601,7 +622,7 @@ class GChar {
       palm = lerpV(palm, add(mul(up, -.6), mul(rt, -.4)), reach);
     }
     this.twoBone(b.R_UpperArm, b.R_Forearm, b.R_Hand, wrist, sub(sub(rt, mul(up, .8)), mul(fw, .2)), w);
-    this.hand("R", dir, palm, w, true);
+    this.hand("R", dir, palm, w);
     const back = add(add(sub(this.P(b.Pelvis), mul(fw, 6)), mul(up, 4)), mul(rt, -1));
     this.twoBone(b.L_UpperArm, b.L_Forearm, b.L_Hand, back, sub(mul(rt, -1), mul(fw, .5)), w * .85);
   }
@@ -615,14 +636,16 @@ class GChar {
       const side = s === "R" ? 1 : -1;
       this.aim(b[s + "_UpperArm"], b[s + "_Forearm"], nrm(add(mul(UP, -1), add(mul(Rt, side * .2), mul(F, .03)))));
       this.aim(b[s + "_Forearm"], b[s + "_Hand"], nrm(add(mul(UP, -.92), add(mul(F, .3), mul(Rt, side * .04)))));
-      for (let f = 1; f < 5; f++) {
-        const ids = [b[s + "_Finger" + f], b[s + "_Finger" + f + "1"], b[s + "_Finger" + f + "2"]];
-        if (ids.every((x) => x !== undefined)) this.curl(ids, mul(Rt, -side), [18, 22, 14], 1);
-      }
     }
     const p = this.pose_;
     if (p.seiza > .001) this.seiza(p.seiza, p.look, p.shake, t);
     if (p.elder > .001) this.elder(p.elder, p.reach, p.forehead, p.hover || 0);
+    for (const s of ["R", "L"]) {
+      const sw = s === "R" ? p.elder : 0;
+      this.fingers(s, FINGERS.relax, 1);
+      if (p.seiza > .001) this.fingers(s, FINGERS.flat, p.seiza);
+      if (sw > .001) { this.fingers(s, FINGERS.seal, sw); this.thumbOver(s, sw); }
+    }
     for (let i = 0; i < this.bones.length; i++) this.bones[i].matrixWorld.multiplyMatrices(W, this.mats[i]);
     // tete : os communs copies du corps, os propres (cheveux) rigides par rapport a leur parent
     for (let i = 0; i < GH.bones.length; i++) {
@@ -638,6 +661,13 @@ class GChar {
     }
   }
 }
+
+// Poses des doigts : [base, milieu, bout] en degres, du pouce (0) a l'auriculaire (4)
+const FINGERS = {
+  relax: [null, [8, 16, 8], [10, 18, 8], [12, 20, 10], [14, 22, 10]],             // main detendue le long du corps
+  flat:  [null, [4, 6, 3], [4, 6, 3], [5, 7, 3], [6, 8, 4]],                      // a plat sur les cuisses
+  seal:  [null, [0, 2, 2], [0, 2, 2], [88, 100, 62], [86, 96, 60]],       // index et majeur tendus, poing ferme
+};
 
 // coiffure longue (branche secondaire Hyuga) ajustee au crane de la tete Solve
 function solveHair(color) {

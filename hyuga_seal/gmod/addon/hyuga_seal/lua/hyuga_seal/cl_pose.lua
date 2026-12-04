@@ -176,31 +176,63 @@ local function TwoBone(ent, bA, bB, bC, target, pole, w)
 	ApplyRot(ent, bB, RotBetween(C2 - B2, A + dir * d - B2), B2)
 end
 
--- Plie un doigt (3 phalanges) vers la paume
-local function Curl(ent, ids, palm, angles, w)
-	local seg
-	for i = 1, 3 do
-		local b, nxt = ids[i], ids[i + 1]
-		local p = Pos(ent, b)
-		if not p then return end
-		local c = Pos(ent, nxt)
-		if c then seg = c - p end          -- derniere phalange : direction de la precedente
-		if not seg then return end
-		local axis = seg:Cross(palm)
-		if axis:LengthSqr() > 1e-6 then
-			axis:Normalize()
-			ApplyRot(ent, b, RotAxis(axis, math.rad(angles[i]) * w), p)
+-- Axes de l'os : X le long de la phalange, Z = charniere de flexion (squelette ValveBiped)
+local function Axis(ent, b, which)
+	local m = ent:GetBoneMatrix(b)
+	if not m then return end
+	local v = which == "x" and m:GetForward() or m:GetUp()
+	return v:GetNormalized()
+end
+
+-- Normale de la paume (cote interieur de la main), d'apres la position des doigts
+local function PalmOf(ent, b, s)
+	local hp, mid = Pos(ent, b[s .. "hand"]), Pos(ent, b[s .. "f2a"])
+	local idx, pky = Pos(ent, b[s .. "f1a"]), Pos(ent, b[s .. "f4a"])
+	if not (hp and mid and idx and pky) then return end
+	local f = (mid - hp):GetNormalized()
+	local across = idx - pky
+	local palm = s == "R" and -f:Cross(across) or f:Cross(across)
+	return (palm - f * palm:Dot(f)):GetNormalized(), f
+end
+
+-- Pose des doigts. Chaque phalange plie autour de sa propre charniere (axe Z de l'os, oriente
+-- vers la paume) jusqu'a l'angle voulu par rapport a la phalange precedente : le resultat ne
+-- depend pas de l'animation en cours, et un doigt tres replie ne se rouvre pas vers l'avant.
+-- angs[k] = { base, milieu, bout } en degres pour le doigt k (1 = index ... 4 = auriculaire).
+local function Fingers(ent, b, s, angs, w)
+	local palm, f = PalmOf(ent, b, s)
+	if not palm then return end
+	for k = 1, 4 do
+		local ids = { b[s .. "f" .. k .. "a"], b[s .. "f" .. k .. "b"], b[s .. "f" .. k .. "c"] }
+		local a = angs[k]
+		if a and ids[1] and ids[2] and ids[3] then
+			local k0 = Axis(ent, ids[1], "x"):Cross(palm):GetNormalized()
+			local prev = f
+			for i = 1, 3 do
+				local X, Z = Axis(ent, ids[i], "x"), Axis(ent, ids[i], "z")
+				local d = Z:Dot(k0)
+				local hinge = math.abs(d) > 0.7 and (d > 0 and Z or -Z) or k0
+				local bend = math.atan2(hinge:Dot(prev:Cross(X)), prev:Dot(X))
+				ApplyRot(ent, ids[i], RotAxis(hinge, (math.rad(a[i]) - bend) * w), Pos(ent, ids[i]))
+				prev = Axis(ent, ids[i], "x")
+			end
 		end
 	end
 end
 
--- Tend un doigt dans la direction dir
-local function Straight(ent, ids, dir, w)
-	for i = 1, 2 do
-		if ids[i] and ids[i + 1] then Aim(ent, ids[i], ids[i + 1], dir, w) end
-	end
+-- Sceau a une main : le pouce vient se poser sur l'annulaire replie
+local function ThumbOver(ent, b, s, w)
+	local t1, t2, t3, ring = b[s .. "f0a"], b[s .. "f0b"], b[s .. "f0c"], b[s .. "f3b"]
+	local palm = PalmOf(ent, b, s)
+	if not (t1 and t2 and t3 and ring and palm) then return end
+	local goal = Pos(ent, ring) + palm * 0.9
+	Aim(ent, t1, t2, goal - Pos(ent, t1), w)
+	Aim(ent, t2, t3, goal - Pos(ent, t2), w)
 end
 
+-- Poses des doigts : { base, milieu, bout } en degres, de l'index (1) a l'auriculaire (4)
+local FLAT = { { 4, 6, 3 }, { 4, 6, 3 }, { 5, 7, 3 }, { 6, 8, 4 } }             -- a plat sur les cuisses
+local SEAL = { { 0, 2, 2 }, { 0, 2, 2 }, { 88, 100, 62 }, { 86, 96, 60 } }      -- index et majeur tendus, poing ferme
 
 -- ---------------------------------------------------------------- les poses
 
@@ -240,19 +272,13 @@ local function Hand(ent, b, s, dir, palmT, w, extend)
 	dir = dir:GetNormalized()
 	palmT = (palmT - dir * palmT:Dot(dir)):GetNormalized()
 	ApplyRot(ent, b[s .. "hand"], RotFrames(f, palm, dir, palmT, w), hp)
-	local palmNow = LerpVector(w, palm, palmT):GetNormalized()
 	if extend then
-		-- index et majeur tendus, les autres replies (sceau a une main / doigts poses)
-		Straight(ent, { b[s .. "f1a"], b[s .. "f1b"], b[s .. "f1c"] }, dir, w)
-		Straight(ent, { b[s .. "f2a"], b[s .. "f2b"], b[s .. "f2c"] }, dir, w)
-		Curl(ent, { b[s .. "f3a"], b[s .. "f3b"], b[s .. "f3c"] }, palmNow, { 78, 88, 60 }, w)
-		Curl(ent, { b[s .. "f4a"], b[s .. "f4b"], b[s .. "f4c"] }, palmNow, { 82, 88, 60 }, w)
-		Curl(ent, { b[s .. "f0a"], b[s .. "f0b"], b[s .. "f0c"] }, palmNow, { 35, 40, 25 }, w)
+		-- index et majeur tendus, les autres replies, pouce pose dessus (sceau a une main / doigts poses)
+		Fingers(ent, b, s, SEAL, w)
+		ThumbOver(ent, b, s, w)
 	else
-		-- main posee a plat, doigts legerement flechis
-		for f = 1, 4 do
-			Curl(ent, { b[s .. "f" .. f .. "a"], b[s .. "f" .. f .. "b"], b[s .. "f" .. f .. "c"] }, palmNow, { 10, 12, 8 }, w)
-		end
+		-- main posee a plat, doigts a peine flechis
+		Fingers(ent, b, s, FLAT, w)
 	end
 end
 
