@@ -1,3 +1,4 @@
 # modele de joueur converti depuis les fichiers du serveur : se regenere avec tools/convert_mdl.py
 hyuga_seal/preview/gmod_model.js
 __pycache__/
+hyuga_seal/preview/gmod_head.js

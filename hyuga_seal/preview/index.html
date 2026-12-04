@@ -97,6 +97,7 @@ body.cine .hud.fade { opacity: 0; pointer-events: none; }
 <script src="assets.js"></script>
 <script src="sounds.js"></script>
 <script src="gmod_model.js"></script>
+<script src="gmod_head.js"></script>
 <script>
 "use strict";
 // =====================================================================================
@@ -354,13 +355,32 @@ function between(geo, a, b) {
   return geo;
 }
 
-// ---- le modele Garry's Mod converti (tools/convert_mdl.py) -----------------------------
-const GM = (() => {
-  const D = window.GMOD_MODEL;
-  const dec = (b64, T) => { const s = atob(b64); const u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return new T(u.buffer); };
+// ---- les modeles Garry's Mod convertis (tools/convert_mdl.py) : corps + tete Solve ----------
+const b64dec = (b64, T) => { const s = atob(b64); const u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return new T(u.buffer); };
+function imgTex(b64) {
+  const img = new Image(); img.src = "data:image/png;base64," + b64;
+  const t = new THREE.Texture(img); t.flipY = false; t.anisotropy = 4; t.encoding = THREE.sRGBEncoding;
+  img.onload = () => t.needsUpdate = true;
+  return t;
+}
+// rampe lightwarp (ombrage cartoon a une marche, comme en jeu), zone eclairee ramenee a 50 %
+function rampTex(b64) {
+  const li = new Image(); li.src = "data:image/png;base64," + b64;
+  const t = new THREE.Texture(li); t.minFilter = t.magFilter = THREE.NearestFilter; t.generateMipmaps = false; t.flipY = false;
+  li.onload = () => {
+    const c = document.createElement("canvas"); c.width = li.width; c.height = 1;
+    const g = c.getContext("2d"); g.drawImage(li, 0, 0, li.width, 1, 0, 0, li.width, 1);
+    const d = g.getImageData(0, 0, li.width, 1); let mx = 1;
+    for (let i = 0; i < d.data.length; i += 4) mx = Math.max(mx, d.data[i], d.data[i + 1], d.data[i + 2]);
+    for (let i = 0; i < d.data.length; i += 4) for (let k = 0; k < 3; k++) d.data[i + k] = Math.min(255, d.data[i + k] * 255 * .5 / mx);
+    g.putImageData(d, 0, 0); t.image = c; t.needsUpdate = true;
+  };
+  return t;
+}
+function loadModel(D) {
   const n = D.vertex.count;
-  const pos = dec(D.vertex.pos, Float32Array), nrm = dec(D.vertex.nrm, Float32Array), uv = dec(D.vertex.uv, Float32Array);
-  const bi = dec(D.vertex.bi, Uint8Array), bw = dec(D.vertex.bw, Float32Array);
+  const pos = b64dec(D.vertex.pos, Float32Array), nrm = b64dec(D.vertex.nrm, Float32Array), uv = b64dec(D.vertex.uv, Float32Array);
+  const bi = b64dec(D.vertex.bi, Uint8Array), bw = b64dec(D.vertex.bw, Float32Array);
   // le modele compile regarde vers -y : le moteur le tourne de 90 degres pour qu'il regarde vers +x
   const P = new Float32Array(n * 3), N = new Float32Array(n * 3);
   for (let i = 0; i < n; i++) {
@@ -373,8 +393,14 @@ const GM = (() => {
   geo.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
   geo.setAttribute("skinIndex", new THREE.Float32BufferAttribute(Array.from(bi), 4));
   geo.setAttribute("skinWeight", new THREE.BufferAttribute(bw, 4));
-  const idx = [];
-  for (const m of D.meshes) for (const k of dec(m.index, Uint32Array)) idx.push(k);
+  const idx = [], meshes = [];
+  D.meshes.forEach((m, k) => {
+    const a = b64dec(m.index, Uint32Array), start = idx.length;
+    for (const x of a) idx.push(x);
+    geo.addGroup(start, a.length, k);
+    const M = D.materials[m.material];
+    meshes.push({ name: M.name, index: a, tex: M.base ? imgTex(M.base) : null, grad: M.lightwarp ? rampTex(M.lightwarp) : null });
+  });
   geo.setIndex(idx);
   const R90 = new THREE.Matrix4().makeRotationZ(Math.PI / 2);
   const bones = D.bones.map((b) => ({ name: b.name, key: b.name.replace("ValveBiped.Bip01_", ""), parent: b.parent,
@@ -382,26 +408,11 @@ const GM = (() => {
   const B = {}; bones.forEach((b, i) => B[b.key] = i);
   const kids = bones.map(() => []); bones.forEach((b, i) => { if (b.parent >= 0) kids[b.parent].push(i); });
   const SUBS = bones.map((_, i) => { const out = []; const st = [i]; while (st.length) { const k = st.pop(); out.push(k); st.push(...kids[k]); } return out; });
-  // texture de base (couleurs a plat) et rampe lightwarp (ombrage cartoon a une marche, comme en jeu)
-  const img = new Image(); img.src = "data:image/png;base64," + D.materials[0].base;
-  const tex = new THREE.Texture(img); tex.flipY = false; tex.encoding = THREE.sRGBEncoding; tex.anisotropy = 4;
-  img.onload = () => tex.needsUpdate = true;
-  let grad = null;
-  if (D.materials[0].lightwarp) {
-    const li = new Image(); li.src = "data:image/png;base64," + D.materials[0].lightwarp;
-    grad = new THREE.Texture(li); grad.minFilter = grad.magFilter = THREE.NearestFilter; grad.generateMipmaps = false; grad.flipY = false;
-    li.onload = () => {
-      // la rampe est sombre en valeur absolue : on la normalise pour que la zone eclairee vaille 1
-      const c = document.createElement("canvas"); c.width = li.width; c.height = 1;
-      const g = c.getContext("2d"); g.drawImage(li, 0, 0, li.width, 1, 0, 0, li.width, 1);
-      const d = g.getImageData(0, 0, li.width, 1); let mx = 1;
-      for (let i = 0; i < d.data.length; i += 4) mx = Math.max(mx, d.data[i], d.data[i + 1], d.data[i + 2]);
-      for (let i = 0; i < d.data.length; i += 4) for (let k = 0; k < 3; k++) d.data[i + k] = Math.min(255, d.data[i + k] * 255 * .62 / mx);   // zone eclairee a 62 %
-      g.putImageData(d, 0, 0); grad.image = c; grad.needsUpdate = true;
-    };
-  }
-  return { geo, bones, B, SUBS, tex, grad };
-})();
+  return { geo, pos: P, meshes, bones, B, SUBS };
+}
+const GM = loadModel(window.GMOD_MODEL);   // corps (man_p_pyjama)
+const GH = loadModel(window.GMOD_HEAD);    // tete Solve (head_001), greffee par les noms d'os comme en jeu
+GM.grad = GM.meshes[0].grad; GM.tex = GM.meshes[0].tex;
 
 // materiau cartoon : peau teintee par la couleur du joueur (alpha de la texture), comme $blendtintbybasealpha
 function toonMat(skinTint) {
@@ -413,6 +424,25 @@ function toonMat(skinTint) {
   };
   return m;
 }
+// materiaux de la tete : peau teintee comme le corps, yeux eclaircis en Byakugan, contour noir
+function headMats(look) {
+  return GH.meshes.map((m) => {
+    const name = m.name.toLowerCase();
+    const mat = new THREE.MeshToonMaterial({ map: m.tex, gradientMap: m.grad || GM.grad, skinning: true, side: THREE.DoubleSide });
+    if (name.includes("eyes")) {
+      // Byakugan : l'iris sombre devient lavande tres pale, sans pupille
+      mat.onBeforeCompile = (sh) => {
+        sh.fragmentShader = sh.fragmentShader.replace("#include <map_fragment>",
+          "#include <map_fragment>\n  float lum = dot(diffuseColor.rgb, vec3(.333));\n" +
+          "  diffuseColor.rgb = mix(mix(vec3(.62, .58, .80), vec3(.90, .88, .98), smoothstep(.0, .2, lum)), diffuseColor.rgb, smoothstep(.25, .7, lum));");
+      };
+    } else if (!name.includes("line")) {
+      mat.color = new THREE.Color(look.skin);
+    }
+    return mat;
+  });
+}
+
 const toonParts = {};
 function toonColor(hex) {
   if (!toonParts[hex]) toonParts[hex] = new THREE.MeshToonMaterial({ color: hex, gradientMap: GM.grad });
@@ -438,33 +468,34 @@ class GChar {
     this.body.frustumCulled = false; this.body.castShadow = this.body.receiveShadow = true;
     world.add(this.body);
     this.body.bind(this.skel, W.clone());
-    // tete posee sur l'os Head1 (le corps converti n'en a pas : sur le serveur, la tete est un modele a part)
-    this.buildHead();
+    // tete Solve : maillage skinne a part, dont les os suivent ceux du corps qui portent le meme nom (bonemerge)
+    this.hMap = GH.bones.map((b) => this.B[b.key] === undefined ? -1 : this.B[b.key]);
+    this.hMats = GH.bones.map(() => new THREE.Matrix4());
+    this.hInvBind = GH.bones.map((b) => b.bind.clone().invert());
+    this.hBones = GH.bones.map(() => { const b = new THREE.Bone(); b.matrixAutoUpdate = false; b.updateMatrixWorld = () => {}; return b; });
+    this.hSkel = new THREE.Skeleton(this.hBones, GH.bones.map((b) => new THREE.Matrix4().multiplyMatrices(W, b.bind).invert()));
+    this.head = new THREE.SkinnedMesh(GH.geo, headMats(look));
+    this.head.frustumCulled = false; this.head.castShadow = this.head.receiveShadow = true;
+    world.add(this.head);
+    this.head.bind(this.hSkel, W.clone());
+    // cheveux : la tete Solve n'en a pas (sur le serveur, ils sont un modele a part)
+    look.hair(this);
   }
-  // decalage entre le squelette de reference de la preview (REST) et celui du modele
-  offset(bone) {
-    const e = GM.bones[this.B[bone]].bind.elements, r = REST[BID[bone]];
-    return V(e[12] - r.x, e[13] - r.y, e[14] - r.z);
-  }
-  part(bone, geo, color, rough) {
-    const d = this.offset(bone); geo.translate(d.x, d.y, d.z);
+  // piece rigide accrochee a un os, geometrie donnee dans la pose de liaison du modele.
+  // Les pieces de la tete (sceau, cheveux) suivent l'os Head1 tel que la tete Solve le voit :
+  // sa pose de liaison est un peu tournee par rapport a celle du corps.
+  part(bone, geo, color) {
     const mat = typeof color === "object" ? color : toonColor(color);
     const mm = new THREE.Mesh(geo, mat);
     mm.matrixAutoUpdate = false; mm.castShadow = true; mm.receiveShadow = true;
-    world.add(mm); this.parts.push({ m: mm, b: this.B[bone] }); return mm;
-  }
-  buildHead() {
-    const L = this.look;
-    const head = new THREE.SphereGeometry(4.4, 40, 30); head.scale(1.05, .95, 1.08); head.translate(0.4, 0, 67.6);
-    this.part("Head1", head, L.skinHex);
-    const face = this.part("Head1", headPatch(-70, 70, 65.0, 70.0, .06), new THREE.MeshToonMaterial({
-      map: faceTex(L.elderFace), gradientMap: GM.grad, transparent: true, alphaTest: .04, side: THREE.DoubleSide,
-      polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }));
-    face.castShadow = false;
-    L.hair(this);
+    world.add(mm);
+    if (bone === "Head1") this.parts.push({ m: mm, hb: GH.B.Head1 });
+    else this.parts.push({ m: mm, b: this.B[bone] });
+    return mm;
   }
   root() { const m = new THREE.Matrix4().makeRotationZ(rad(this.yaw)); m.setPosition(this.pos.x, this.pos.y, this.pos.z); return m; }
   partMatrix(bone) { const b = this.B[bone]; return new THREE.Matrix4().multiplyMatrices(this.mats[b], this.invBind[b]); }
+  headMatrix() { const h = GH.B.Head1; return new THREE.Matrix4().multiplyMatrices(this.hMats[h], this.hInvBind[h]); }
   P(b) { const e = this.mats[b].elements; return V(e[12], e[13], e[14]); }
   rotAxis(b, axis, ang, pivot) { if (Math.abs(ang) < 1e-7) return; this.rotM(b, new THREE.Matrix4().makeRotationAxis(nrm(axis), ang), pivot); }
   rotM(b, R, pivot) {
@@ -593,91 +624,48 @@ class GChar {
     if (p.seiza > .001) this.seiza(p.seiza, p.look, p.shake, t);
     if (p.elder > .001) this.elder(p.elder, p.reach, p.forehead, p.hover || 0);
     for (let i = 0; i < this.bones.length; i++) this.bones[i].matrixWorld.multiplyMatrices(W, this.mats[i]);
-    for (const q of this.parts) { q.m.matrix.multiplyMatrices(this.mats[q.b], this.invBind[q.b]); q.m.matrixWorldNeedsUpdate = true; }
+    // tete : os communs copies du corps, os propres (cheveux) rigides par rapport a leur parent
+    for (let i = 0; i < GH.bones.length; i++) {
+      const k = this.hMap[i], pr = GH.bones[i].parent;
+      if (k >= 0) this.hMats[i].copy(this.mats[k]);
+      else if (pr >= 0) this.hMats[i].multiplyMatrices(this.hMats[pr], this.hInvBind[pr]).multiply(GH.bones[i].bind);
+      this.hBones[i].matrixWorld.multiplyMatrices(W, this.hMats[i]);
+    }
+    for (const q of this.parts) {
+      if (q.hb !== undefined) q.m.matrix.multiplyMatrices(this.hMats[q.hb], this.hInvBind[q.hb]);
+      else q.m.matrix.multiplyMatrices(this.mats[q.b], this.invBind[q.b]);
+      q.m.matrixWorldNeedsUpdate = true;
+    }
   }
 }
 
-// coiffures : longs cheveux noirs attaches bas (branche secondaire), cheveux blancs (ancien)
-// coque qui epouse la tete (ellipsoide de la tete), de l'angle a0 a a1 et de la hauteur z0 a z1
-function headPatch(a0, a1, z0, z1, off) {
-  const N = 28, Mv = 10, pos = [], uv = [], idx = [];
-  for (let j = 0; j <= Mv; j++) for (let i = 0; i <= N; i++) {
-    const u = i / N, v = j / Mv, th = rad(lerp(a1, a0, u)), z = lerp(z1, z0, v), h = z - 67.6;
-    const k = Math.sqrt(Math.max(.05, 1 - (h / 4.75) ** 2));
-    pos.push(0.4 + Math.cos(th) * (4.62 * k + off), Math.sin(th) * (4.18 * k + off), z);
-    uv.push(u, 1 - v);
-  }
-  for (let j = 0; j < Mv; j++) for (let i = 0; i < N; i++) { const a = j * (N + 1) + i, b = a + 1, c = a + N + 1, d = c + 1; idx.push(a, c, b, b, c, d); }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
-  g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
-  g.setIndex(idx); g.computeVertexNormals();
-  return g;
-}
-// texture du visage (u = 0 a droite du personnage, vu de face a gauche)
-function faceTex(old) {
-  const W = 1024, H = 512, c = document.createElement("canvas"); c.width = W; c.height = H;
-  const g = c.getContext("2d");
-  const U = (deg) => (1 - (deg + 70) / 140) * W, Vz = (z) => (70 - z) / 5 * H;
-  const ink = "#1c1820";
-  for (const sd of [-1, 1]) {
-    const cx = U(sd * 21.5), cy = Vz(68.1), ew = 50, eh = 44;
-    // blanc de l'oeil
-    g.fillStyle = "#fbfbff"; g.beginPath(); g.ellipse(cx, cy, ew, eh * .62, 0, 0, 7); g.fill();
-    g.strokeStyle = "rgba(80,70,95,.55)"; g.lineWidth = 3; g.stroke();
-    // iris Byakugan : grand, tres pale, liseré mauve, sans pupille
-    const ir = g.createRadialGradient(cx, cy + 2, 2, cx, cy + 2, eh * .62);
-    ir.addColorStop(0, "#f4f1ff"); ir.addColorStop(.6, "#d4cdf0"); ir.addColorStop(1, "#8f86c4");
-    g.fillStyle = ir; g.beginPath(); g.arc(cx, cy + 2, eh * .5, 0, 7); g.fill();
-    g.strokeStyle = "#7d74b4"; g.lineWidth = 3; g.stroke();
-    g.fillStyle = "rgba(255,255,255,.95)"; g.beginPath(); g.arc(cx + 7, cy - 6, 5, 0, 7); g.fill();
-    // paupiere superieure epaisse avec une pointe vers l'exterieur
-    g.strokeStyle = ink; g.lineWidth = 7; g.lineCap = "round";
-    g.beginPath(); g.moveTo(cx - ew, cy + 4); g.quadraticCurveTo(cx, cy - eh * .95, cx + ew + 6, cy - 2); g.stroke();
-    g.lineWidth = 4; g.beginPath(); g.moveTo(cx - ew * .7, cy + eh * .55); g.quadraticCurveTo(cx, cy + eh * .8, cx + ew * .7, cy + eh * .5); g.stroke();
-    // sourcil
-    g.lineWidth = old ? 12 : 9; g.strokeStyle = old ? "#bdbdc2" : ink;
-    g.beginPath(); g.moveTo(cx - ew * 1.05, Vz(68.95) + (old ? 6 : 0)); g.quadraticCurveTo(cx, Vz(69.25), cx + ew * 1.1, Vz(68.95) + (old ? -8 : 4)); g.stroke();
-  }
-  // nez et bouche, traits discrets comme dans l'anime
-  g.strokeStyle = "rgba(120,70,60,.55)"; g.lineWidth = 5;
-  g.beginPath(); g.moveTo(U(-2), Vz(67.2)); g.lineTo(U(2.5), Vz(66.75)); g.stroke();
-  g.strokeStyle = "rgba(110,55,50,.8)"; g.lineWidth = 6;
-  g.beginPath(); g.moveTo(U(-6), Vz(65.95)); g.quadraticCurveTo(U(0), Vz(65.85), U(6), Vz(65.95)); g.stroke();
-  if (old) {   // rides du front et des joues
-    g.strokeStyle = "rgba(110,70,55,.35)"; g.lineWidth = 4;
-    for (const z of [69.75]) { g.beginPath(); g.moveTo(U(-18), Vz(z)); g.quadraticCurveTo(U(0), Vz(z + .15), U(18), Vz(z)); g.stroke(); }
-    for (const sd of [-1, 1]) { g.beginPath(); g.moveTo(U(sd * 12), Vz(67.0)); g.quadraticCurveTo(U(sd * 13), Vz(66.3), U(sd * 9), Vz(65.6)); g.stroke(); }
-  }
-  const t = new THREE.CanvasTexture(c); t.encoding = THREE.sRGBEncoding; t.anisotropy = 8;
-  return t;
-}
-function longHair(color, ponytail) {
+// coiffure longue (branche secondaire Hyuga) ajustee au crane de la tete Solve
+function solveHair(color) {
   return (n) => {
-    // calotte : couvre le crane, s'arrete juste au-dessus du sceau devant, descend jusqu'a la nuque derriere
-    const cap = new THREE.SphereGeometry(4.78, 40, 22, 0, Math.PI * 2, 0, rad(80));
-    cap.rotateX(Math.PI / 2);                                         // pole vers le haut (z)
-    cap.applyMatrix4(new THREE.Matrix4().makeRotationY(-rad(39)));   // bascule vers l'arriere
-    cap.scale(1.07, 1.03, 1.1); cap.translate(.35, 0, 67.75);
-    n.part("Head1", cap, color, .55);
-    const back = new THREE.SphereGeometry(4.6, 24, 16); back.scale(.85, .98, 1.05); back.translate(-1.6, 0, 67.2);
-    n.part("Head1", back, color, .55);
-    for (const y of [-1, 1]) {   // meches qui encadrent le visage
-      const lock = new THREE.BoxGeometry(1.6, .8, 7.5); lock.rotateX(rad(-y * 4)); lock.translate(1.6, y * 3.95, 66.4);
-      n.part("Head1", lock, color, .55);
+    // calotte : dessus et arriere du crane ; l'avant s'arrete au ras du haut du front
+    const cap = new THREE.SphereGeometry(1, 48, 24, 0, Math.PI * 2, 0, rad(95));
+    cap.rotateX(Math.PI / 2);
+    cap.applyMatrix4(new THREE.Matrix4().makeRotationY(-rad(55)));
+    cap.scale(4.35, 4.55, 4.45); cap.translate(1.0, 0, 67.8);
+    n.part("Head1", cap, color);
+    // masse de cheveux qui tombe dans le dos
+    const fall = new THREE.SphereGeometry(1, 32, 20); fall.scale(2.3, 4.1, 6.6); fall.translate(-2.4, 0, 63.2);
+    n.part("Head1", fall, color);
+    // meches qui encadrent le visage
+    for (const y of [-1, 1]) {
+      const lock = new THREE.BoxGeometry(1.5, .7, 6.8); lock.rotateX(rad(-y * 3)); lock.translate(2.2, y * 4.05, 66.9);
+      n.part("Head1", lock, color);
     }
-    if (ponytail) {
-      const pts = [V(-4.6, 0, 66), V(-5.4, 0, 62), V(-5.6, 0, 56), V(-5.2, 0, 49)];
-      for (let i = 0; i < pts.length - 1; i++) n.part(i < 1 ? "Head1" : "Spine4", between(capsuleGeo(1.5 - i * .3, 1.3 - i * .3, dist(pts[i], pts[i + 1])), pts[i], pts[i + 1]), color, .55);
-    }
+    // queue de cheval basse
+    const a = V(-2.9, 0, 61), b = V(-3.4, 0, 47);
+    n.part("Spine4", between(capsuleGeo(1.25, .8, dist(a, b)), a, b), color);
   };
 }
+// teinte de peau = couleur du joueur (comme en jeu)
 const LOOKS = {
-  branch: { skin: 0xf0c9a6, skinHex: 0xf0c9a6, hairC: 0x15151a },
-  elder: { elderFace: true, skin: 0xe2b896, skinHex: 0xe2b896, hairC: 0xd5d6d9 },
+  branch: { skin: 0xf3d6bd, hair: solveHair(0x16161b) },
+  elder: { skin: 0xe8c3a3, hair: solveHair(0xd4d5d8) },
 };
-LOOKS.branch.hair = longHair(0x15151a, true);
-LOOKS.elder.hair = longHair(0xd5d6d9, true);
 
 const target = new GChar(LOOKS.branch);   // membre de la branche secondaire
 target.pos = V(0, 0, 0); target.yaw = 180;
@@ -687,16 +675,43 @@ elderN.pos = V(-C.ElderDistance, 0, 0); elderN.yaw = 0;
 // =====================================================================================
 //  Le sceau sur le front : bande courbe qui epouse la tete, revelee de gauche a droite
 // =====================================================================================
-function sealStrip(widthScale) {
-  const N = 32, Mv = 6, W = C.SealWidth * widthScale, H = W / 4, half = (W / 2) / 4.2;
+// le sceau est projete sur la vraie surface du front de la tete Solve (lancer de rayons sur le visage)
+const SEAL = (() => {
+  const face = GH.meshes.findIndex((m) => m.name.toLowerCase().includes("face"));
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.BufferAttribute(GH.pos, 3));
+  g.setIndex(Array.from(GH.meshes[face].index));
+  const probe = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }));
+  probe.updateMatrixWorld(true);
+  // hauteur du front : entre le haut des yeux et le haut du visage
+  let eyeTop = -1e9, faceTop = -1e9, xBack = 1e9;
+  GH.meshes.forEach((m) => {
+    const isEye = m.name.toLowerCase().includes("eyes");
+    for (const k of m.index) {
+      const z = GH.pos[k * 3 + 2];
+      if (isEye) eyeTop = Math.max(eyeTop, z);
+      if (m === GH.meshes[face]) { faceTop = Math.max(faceTop, z); xBack = Math.min(xBack, GH.pos[k * 3]); }
+    }
+  });
+  const H = (faceTop - eyeTop) * .78;
+  return { probe, ray: new THREE.Raycaster(), zc: (eyeTop + faceTop) / 2 + .1, H, Wd: H * 4, axisX: xBack + 2.6 };
+})();
+function sealStrip(widthScale, lift) {
+  const N = 36, Mv = 6, Wd = SEAL.Wd * widthScale, H = SEAL.H * widthScale;
   const pos = [], uv = [], idx = [];
   for (let j = 0; j <= Mv; j++) for (let i = 0; i <= N; i++) {
     const u = i / N, v = j / Mv;
-    const th = (0.5 - u) * 2 * half;
-    const h = C.SealUp + (0.5 - v) * H;                     // hauteur au-dessus du centre de la tete
-    const k = Math.sqrt(Math.max(.1, 1 - (h / 4.75) ** 2));
-    pos.push(0.4 + Math.cos(th) * (4.62 * k + .1), -Math.sin(th) * (4.18 * k + .1), 67.6 + h);
-    uv.push(u, 1 - v);
+    // u = 0 a droite du personnage (a gauche pour qui le regarde) : le sceau se dessine dans ce sens
+    const y = (u - .5) * Wd, z = SEAL.zc + (.5 - v) * H;
+    const o = new THREE.Vector3(SEAL.axisX + 12, y * .55, z);
+    const d = new THREE.Vector3(SEAL.axisX, y, z).sub(o).normalize();
+    SEAL.ray.set(o, d);
+    const hit = SEAL.ray.intersectObject(SEAL.probe, false)[0];
+    let pt;
+    if (hit) { const nn = hit.face.normal.clone(); if (nn.dot(d) > 0) nn.negate(); pt = hit.point.clone().add(nn.multiplyScalar(lift)); }
+    else pt = new THREE.Vector3(SEAL.axisX + 2.4, y, z);
+    pos.push(pt.x, pt.y, pt.z); uv.push(u, 1 - v);
+    if (j === Mv / 2 && widthScale === 1) (SEAL.mid = SEAL.mid || [])[i] = pt.clone();
   }
   for (let j = 0; j < Mv; j++) for (let i = 0; i < N; i++) {
     const a = j * (N + 1) + i, b = a + 1, c = a + N + 1, d = c + 1;
@@ -705,8 +720,7 @@ function sealStrip(widthScale) {
   const g = new THREE.BufferGeometry();
   g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
-  g.setIndex(idx);
-  g.computeVertexNormals();
+  g.setIndex(idx); g.computeVertexNormals();
   return g;
 }
 const sealMat = new THREE.ShaderMaterial({
@@ -733,8 +747,8 @@ const sealGlowMat = new THREE.ShaderMaterial({
       gl_FragColor = vec4(vec3(.28, .85, .2) * a, 1.0); }`,
   transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3,
 });
-const sealMesh = target.part("Head1", sealStrip(1), sealMat);
-const sealGlow = target.part("Head1", sealStrip(1.07), sealGlowMat);
+const sealMesh = target.part("Head1", sealStrip(1, .05), sealMat);
+const sealGlow = target.part("Head1", sealStrip(1.07, .09), sealGlowMat);
 sealMesh.castShadow = sealGlow.castShadow = false;
 sealMesh.renderOrder = 5; sealGlow.renderOrder = 6;
 // point de feu vert qui trace le sceau
@@ -745,9 +759,9 @@ const sealLight = new THREE.PointLight(0x9dff7a, 0, 45, 2); world.add(sealLight)
 
 // point du front (coordonnees monde Source) a l'abscisse u du sceau
 function sealPoint(u) {
-  const half = (C.SealWidth / 2) / 4.2, th = (0.5 - u) * 2 * half, k = Math.sqrt(1 - (C.SealUp / 4.75) ** 2);
-  const p = add(V(0.4 + Math.cos(th) * (4.62 * k + .4), -Math.sin(th) * (4.18 * k + .4), 67.6 + C.SealUp), target.offset("Head1"));
-  return p.applyMatrix4(target.partMatrix("Head1"));
+  const m = SEAL.mid, f = clamp(u, 0, 1) * (m.length - 1), i = Math.min(m.length - 2, Math.floor(f));
+  const q = m[i].clone().lerp(m[i + 1], f - i);
+  return V(q.x + .4, q.y, q.z).applyMatrix4(target.headMatrix());   // un peu devant la peau
 }
 
 // =====================================================================================

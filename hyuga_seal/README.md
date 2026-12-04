@@ -26,12 +26,19 @@ Fan-art non commercial. Naruto © Masashi Kishimoto / Shueisha / Studio Pierrot.
 
 Elle reprend les mêmes poses, le même sceau, la même aura et la même mise en scène que l'addon.
 
-Les personnages sont le modèle de joueur du serveur (`man_p_pyjama`), converti depuis ses fichiers GMod : maillage, squelette ValveBiped, texture et ombrage cartoon de la rampe `$lightwarptexture`. La peau est teintée comme en jeu (alpha de la texture). Ce modèle est un corps sans tête, car la tête est un modèle séparé sur le serveur. En attendant le modèle de tête, la preview pose une tête dessinée sur l'os `Head1`.
+Les personnages sont les modèles du serveur, convertis depuis leurs fichiers GMod :
+- **Corps :** `man_p_pyjama`, avec son maillage, son squelette ValveBiped, sa texture et l'ombrage cartoon de sa rampe `$lightwarptexture`.
+- **Tête :** la tête Solve `head_001`, greffée sur le corps par les noms d'os comme le fait le bonemerge en jeu. Ses yeux sont éclaircis en Byakugan.
+- **Peau :** teintée comme en jeu, par la couleur du joueur.
+- **Sceau :** il est projeté sur la vraie surface du front.
 
-Le fichier converti (`preview/gmod_model.js`) n'est pas versionné, car c'est le contenu de votre serveur. Pour le régénérer, ou pour convertir un autre modèle :
+Les cheveux sont un modèle à part sur le serveur et ne sont pas dans l'archive. La preview pose donc une coiffure longue ajustée au crâne.
+
+Les fichiers convertis (`preview/gmod_model.js` et `preview/gmod_head.js`) ne sont pas versionnés, car c'est le contenu de votre serveur. Pour les régénérer :
 
 ```
-python3 tools/convert_mdl.py chemin/vers/modele.mdl dossier_contenant_materials preview/gmod_model.js GMOD_MODEL
+python3 tools/convert_mdl.py squelette/models/potatoes/man_p_pyjama/man_p_pyjama.mdl squelette preview/gmod_model.js GMOD_MODEL
+python3 tools/convert_mdl.py squelette/models/jack/solve/solve_naruto_head/head_001.mdl squelette preview/gmod_head.js GMOD_HEAD
 ``` Le rendu passe par un pipeline HDR : bloom façon Unreal, tone mapping ACES, vignettage, grain et légère aberration chromatique.
 
 - La cérémonie se lance seule au chargement. Le bouton « Lancer la cérémonie » la rejoue.
