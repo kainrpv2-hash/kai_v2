@@ -1,0 +1,81 @@
+HYUGA - SCEAU DE L'OISEAU EN CAGE (Kago no Tori no Juin) pour Garry's Mod (Naruto RP)
+====================================================================================
+
+Fan-art non commercial. Naruto (c) Masashi Kishimoto / Shueisha / Studio Pierrot.
+
+Contenu
+-------
+  addon\hyuga_seal\            L'addon complet, pret a copier :
+      lua\                     Arme "Sceau de l'oiseau en cage", ceremonie (serveur), poses, aura, camera
+      materials\hyuga_seal\    Textures VTF + materiaux VMT (sceau redessine d'apres la video, aura)
+      sound\hyuga_seal\        Sons (chakra qui monte, aura, crepitements, gravure, eclat final)
+
+Aucun modele a compiler : tout est en Lua, textures et sons.
+
+
+Installation
+------------
+  - Solo / test : copie addon\hyuga_seal dans  ...\GarrysMod\garrysmod\addons\
+  - Serveur     : copie le meme dossier dans garrysmod\addons\ du serveur.
+    Les joueurs doivent recevoir les textures et les sons :
+      * soit tu publies l'addon sur le Workshop et tu ajoutes resource.AddWorkshop("<ID>")
+        dans lua\autorun\hyuga_seal_init.lua,
+      * soit tu utilises ton FastDL (dossiers materials\ et sound\).
+
+
+En jeu
+------
+  Menu Q > Armes > "Naruto - Clan Hyuga" > Sceau de l'oiseau en cage   (arme reservee aux admins)
+
+      Clic gauche   apposer le sceau au joueur vise (a moins de 130 u)
+      Clic droit    effacer le sceau du joueur vise
+
+  Deroulement (environ 8 s) :
+    0. La cible voit une demande au centre de l'ecran : E pour accepter, R pour refuser (15 s).
+       Les bots acceptent tout seuls (pratique pour tester en solo : commande "bot").
+    1. L'ancien vient se placer devant la cible. La cible s'assoit en seiza (a genoux,
+       assise sur les talons, mains sur les cuisses). L'ancien forme le sceau a une main.
+    2. Une aura de chakra bleu monte autour de la cible : langues de flamme, eclairs qui
+       crepitent, anneau au sol, lumiere bleue qui eclaire les alentours.
+    3. L'ancien tend le bras, index et majeur poses sur le front, puis releve un peu la main.
+       Le sceau se dessine sur le front de gauche a droite, comme dans la video : trait,
+       volute, X, volute, trait. Lueur verte, point de feu qui trace le dessin.
+    4. Eclat final : onde de choc, flash vert au front, l'aura se dissipe.
+  Le sceau reste ensuite sur le front du joueur (il prend la lumiere ambiante, avec une
+  faible lueur verte). Il est sauvegarde : il reste apres deconnexion et redemarrage.
+
+  La cible et l'ancien ont une camera de cinema pendant la ceremonie (plan large, travelling
+  dans l'aura, gros plan sur le front, recul) avec bandes noires 2.35:1. Les joueurs autour
+  voient tout normalement, avec un leger bloom quand ils sont pres de l'aura.
+
+
+Reglages
+--------
+  Tout est dans lua\hyuga_seal\sh_config.lua (commentaires en francais) :
+  groupes autorises (AllowedGroups), accord obligatoire (RequireConsent), durees des etapes,
+  taille et position du sceau sur le front (SealWidth, SealUp, HeadRadius), couleurs de
+  l'aura et du sceau, camera de cinema et bandes noires (Cinematic, Letterbox), sons...
+
+  Commandes console (admin / serveur) :
+    hyuga_seal_give <nom>      donner le sceau sans ceremonie
+    hyuga_seal_remove <nom>    retirer le sceau
+  Commande client :
+    hyuga_seal_draw 0|1        masquer / afficher les sceaux (si un bandeau frontal le cache deja)
+
+
+Comment c'est fait
+------------------
+  - Poses (seiza, sceau a une main, bras tendu vers le front) : aucune animation GMod ne fait
+    ces gestes. L'addon part de l'animation de repos et replace les os (cinematique inverse
+    dans BuildBonePositions). Ca marche sur tous les modeles ValveBiped.
+  - Le sceau est une bande qui epouse la courbure du front, placee depuis l'attache "eyes"
+    du modele : il suit la tete, quelle que soit la taille du personnage.
+
+
+Probleme ?
+----------
+  - Sceau trop haut, trop bas ou trop grand sur un modele : ajuste SealUp / SealWidth.
+  - Sceau qui scintille : augmente un peu SealOut.
+  - Damier violet/noir : materials\hyuga_seal\ manquant cote client.
+  - Le personnage ne s'agenouille pas : le modele n'utilise pas le squelette ValveBiped.
+  - Envoie-moi l'erreur Lua de la console si quelque chose casse.

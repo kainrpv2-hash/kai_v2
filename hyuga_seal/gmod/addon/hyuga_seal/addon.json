@@ -1,0 +1,6 @@
+{
+	"title": "Hyuga - Sceau de l'oiseau en cage",
+	"type": "weapon",
+	"tags": ["fun", "roleplay"],
+	"ignore": ["*.psd", "*.txt", "*.md"]
+}

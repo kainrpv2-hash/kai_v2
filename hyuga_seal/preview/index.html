@@ -1,0 +1,1128 @@
+<title>Kago no Tori</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Shippori+Mincho+B1:wght@600;800&family=Zen+Kaku+Gothic+New:wght@400;500;700&display=swap">
+<style>
+/* Mise en page : la scene 3D occupe tout l'ecran, bandes de cinema et HUD discret par-dessus.
+   Un seul monde visuel (cour Hyuga de nuit) : pas de theme clair/sombre. */
+:root {
+  --ink: #05070b;
+  --ink-soft: rgba(5, 7, 11, .62);
+  --paper: #eef1f6;
+  --paper-dim: #9fa8b8;
+  --chakra: #7fb6ff;
+  --seal: #b4ff94;
+  --display: "Shippori Mincho B1", "Hiragino Mincho ProN", "Yu Mincho", Georgia, serif;
+  --body: "Zen Kaku Gothic New", "Hiragino Sans", "Segoe UI", system-ui, sans-serif;
+  color-scheme: dark;
+}
+html, body { height: 100%; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--ink); color: var(--paper); font-family: var(--body); overflow: hidden; touch-action: none;
+  -webkit-user-select: none; user-select: none; }
+#stage { position: fixed; inset: 0; }
+#stage canvas { display: block; width: 100%; height: 100%; }
+
+/* bandes 2.35:1 pendant la ceremonie */
+.bar { position: fixed; left: 0; right: 0; height: 0; background: #000; z-index: 3; pointer-events: none;
+  transition: height .9s cubic-bezier(.2,.7,.2,1); }
+#barTop { top: 0; }
+#barBot { bottom: 0; display: flex; align-items: center; padding-left: max(5vw, env(safe-area-inset-left, 0px));
+  overflow: hidden; }
+body.cine #barTop, body.cine #barBot { height: max(0px, calc((100vh - 100vw / 2.35) / 2)); }
+@media (max-aspect-ratio: 1/1) { body.cine #barTop, body.cine #barBot { height: 9vh; } }
+#barTitle { font: 600 clamp(.6rem, 1.4vw, .8rem) var(--body); letter-spacing: .32em; text-transform: uppercase;
+  color: var(--paper-dim); opacity: 0; transition: opacity 1s; white-space: nowrap; }
+body.titled #barTitle { opacity: .9; }
+
+.hud { position: fixed; z-index: 4; transition: opacity .6s; }
+body.cine .hud.fade { opacity: 0; pointer-events: none; }
+#title { top: calc(env(safe-area-inset-top, 0px) + 16px); left: max(16px, env(safe-area-inset-left, 0px));
+  max-width: min(360px, calc(100vw - 32px)); display: grid; gap: 6px; pointer-events: none; }
+#title h1 { margin: 0; font: 800 1.55rem/1.1 var(--display); letter-spacing: .02em; text-wrap: balance;
+  text-shadow: 0 2px 16px rgba(0,0,0,.8); }
+#title h1 span { display: block; font: 600 .95rem/1.3 var(--display); color: var(--chakra); letter-spacing: .3em; }
+#title p { margin: 0; font-size: .78rem; line-height: 1.55; color: var(--paper-dim); text-shadow: 0 1px 8px rgba(0,0,0,.9); }
+
+#actions { right: max(16px, env(safe-area-inset-right, 0px)); bottom: calc(env(safe-area-inset-bottom, 0px) + 18px);
+  display: flex; flex-direction: column; gap: 8px; align-items: flex-end; }
+.btn { border: 0; border-radius: 3px; cursor: pointer; font: 700 .9rem var(--body); letter-spacing: .06em;
+  padding: 12px 18px; background: var(--paper); color: var(--ink); min-width: 11rem; text-align: center; }
+.btn.ghost { background: var(--ink-soft); color: var(--paper); border: 1px solid rgba(238,241,246,.15); }
+.btn[disabled] { opacity: .4; cursor: default; }
+.btn:focus-visible { outline: 2px solid var(--chakra); outline-offset: 2px; }
+#sound { top: calc(env(safe-area-inset-top, 0px) + 16px); right: max(16px, env(safe-area-inset-right, 0px));
+  min-width: 0; padding: 8px 12px; font-size: .75rem; }
+#loading { position: fixed; inset: 0; display: grid; place-items: center; font: 600 1rem var(--display); z-index: 9;
+  background: var(--ink); color: var(--paper-dim); letter-spacing: .2em; }
+@media (max-width: 640px) {
+  #title h1 { font-size: 1.2rem; }
+  #title p { display: none; }
+  .btn { min-width: 9rem; padding: 11px 14px; font-size: .82rem; }
+}
+@media (prefers-reduced-motion: reduce) { .bar, .hud, #barTitle { transition: none; } }
+</style>
+
+<div id="stage"></div>
+<div class="bar" id="barTop"></div>
+<div class="bar" id="barBot"><span id="barTitle">Juinjutsu · Kago no Tori · Sceau de l'oiseau en cage</span></div>
+<div id="loading">籠の鳥 · chargement</div>
+
+<div class="hud fade" id="title">
+  <h1><span>籠の鳥の呪印</span>Kago no Tori no Juin</h1>
+  <p>Le sceau de l'oiseau en cage, gravé sur le front de la branche secondaire Hyûga. Glisse pour tourner autour de la scène.</p>
+</div>
+<button class="btn ghost hud" id="sound" aria-pressed="false">Son : coupé</button>
+<div class="hud fade" id="actions">
+  <button class="btn ghost" id="free" aria-pressed="false">Caméra libre : non</button>
+  <button class="btn" id="play">Lancer la cérémonie</button>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>window.THREE || document.write('<script src="vendor/three.min.js"><\/script>');</script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/EffectComposer.js"></script>
+<script>THREE.EffectComposer || document.write('<script src="vendor/EffectComposer.js"><\/script>');</script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/shaders/CopyShader.js"></script>
+<script>THREE.CopyShader || document.write('<script src="vendor/CopyShader.js"><\/script>');</script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/shaders/LuminosityHighPassShader.js"></script>
+<script>THREE.LuminosityHighPassShader || document.write('<script src="vendor/LuminosityHighPassShader.js"><\/script>');</script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/RenderPass.js"></script>
+<script>THREE.RenderPass || document.write('<script src="vendor/RenderPass.js"><\/script>');</script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/ShaderPass.js"></script>
+<script>THREE.ShaderPass || document.write('<script src="vendor/ShaderPass.js"><\/script>');</script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/UnrealBloomPass.js"></script>
+<script>THREE.UnrealBloomPass || document.write('<script src="vendor/UnrealBloomPass.js"><\/script>');</script>
+<script src="assets.js"></script>
+<script src="sounds.js"></script>
+<script>
+"use strict";
+// =====================================================================================
+//  Reglages : identiques a lua/hyuga_seal/sh_config.lua (unites Source, 1 u = 1 pouce)
+// =====================================================================================
+const C = {
+  PrepTime: 1.3, AuraTime: 2.2, MarkTime: 2.6, SealTime: 1.8, HoldTime: 2.6,
+  ElderDistance: 27, AuraRadius: 24, AuraHeight: 96, SealWidth: 6.4, SealUp: 2.75,
+};
+const PH = { NONE: 0, PREP: 2, AURA: 3, MARK: 4, SEALED: 5, HOLD: 6 };
+const PHASE_TIME = { 2: C.PrepTime, 3: C.AuraTime, 4: C.MarkTime, 5: C.SealTime, 6: C.HoldTime };
+
+const $ = (id) => document.getElementById(id);
+const clamp = (x, a, b) => Math.min(Math.max(x, a), b);
+const ease = (x) => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); };
+const lerp = (a, b, t) => a + (b - a) * t;
+const rad = (d) => d * Math.PI / 180;
+const rand = (a, b) => a + Math.random() * (b - a);
+
+// --- vecteurs en coordonnees Source (x avant, y gauche, z haut) -----------------------
+const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
+const add = (a, b) => V(a.x + b.x, a.y + b.y, a.z + b.z);
+const sub = (a, b) => V(a.x - b.x, a.y - b.y, a.z - b.z);
+const mul = (a, s) => V(a.x * s, a.y * s, a.z * s);
+const dot = (a, b) => a.x * b.x + a.y * b.y + a.z * b.z;
+const crs = (a, b) => V(a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x);
+const len = (a) => Math.sqrt(dot(a, a));
+const nrm = (a) => { const l = len(a); return l > 1e-9 ? mul(a, 1 / l) : V(); };
+const lerpV = (a, b, t) => V(lerp(a.x, b.x, t), lerp(a.y, b.y, t), lerp(a.z, b.z, t));
+const dist = (a, b) => len(sub(a, b));
+const fwd = (yaw, pitch = 0) => V(Math.cos(rad(pitch)) * Math.cos(rad(yaw)), Math.cos(rad(pitch)) * Math.sin(rad(yaw)), -Math.sin(rad(pitch)));
+const UP = V(0, 0, 1);
+const S2T = (v) => new THREE.Vector3(v.x, v.z, -v.y);   // Source -> three.js
+
+// =====================================================================================
+//  Rendu : pipeline HDR (scene tonemappee, effets additifs en HDR) + bloom + passe finale
+// =====================================================================================
+const stage = $("stage");
+const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: "high-performance" });
+const DPR = Math.min(window.devicePixelRatio || 1, 1.75);
+renderer.setPixelRatio(DPR);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.15;
+renderer.outputEncoding = THREE.sRGBEncoding;
+stage.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x070a12);
+scene.fog = new THREE.FogExp2(0x0b111c, 0.00042);
+const camera = new THREE.PerspectiveCamera(50, 1, 1, 20000);
+const world = new THREE.Group();
+world.rotation.x = -Math.PI / 2;     // le monde est ecrit en coordonnees Source (z en haut)
+scene.add(world);
+
+const isGL2 = renderer.capabilities.isWebGL2;
+const rt = new THREE.WebGLRenderTarget(16, 16, { type: isGL2 ? THREE.HalfFloatType : THREE.UnsignedByteType });
+const composer = new THREE.EffectComposer(renderer, rt);
+composer.setPixelRatio(DPR);
+composer.addPass(new THREE.RenderPass(scene, camera));
+const bloom = new THREE.UnrealBloomPass(new THREE.Vector2(256, 256), 0.8, 0.5, 0.94);
+composer.addPass(bloom);
+// passe finale : lineaire -> sRGB, vignettage, grain, legere aberration chromatique
+const finalPass = new THREE.ShaderPass({
+  uniforms: { tDiffuse: { value: null }, uTime: { value: 0 }, uVig: { value: 0.55 }, uAspect: { value: 1 } },
+  vertexShader: "varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }",
+  fragmentShader: `uniform sampler2D tDiffuse; uniform float uTime, uVig, uAspect; varying vec2 vUv;
+    float hash(vec2 p){ return fract(sin(dot(p, vec2(12.9898,78.233))) * 43758.5453); }
+    vec3 toSRGB(vec3 c){ c = max(c, 0.0); return mix(c * 12.92, 1.055 * pow(c, vec3(1.0/2.4)) - 0.055, step(0.0031308, c)); }
+    void main(){
+      vec2 d = vUv - 0.5; d.x *= uAspect;
+      float r2 = dot(d, d);
+      vec2 ca = (vUv - 0.5) * r2 * 0.012;
+      vec3 c = vec3(texture2D(tDiffuse, vUv + ca).r, texture2D(tDiffuse, vUv).g, texture2D(tDiffuse, vUv - ca).b);
+      c = toSRGB(c);
+      c *= 1.0 - uVig * smoothstep(0.12, 0.75, r2);
+      c += (hash(vUv * 731.0 + uTime) - 0.5) * 0.035;
+      gl_FragColor = vec4(c, 1.0);
+    }`,
+});
+composer.addPass(finalPass);
+
+function texFrom(name) {
+  const t = new THREE.TextureLoader().load(window.HY_TEX[name]);
+  t.anisotropy = 4;
+  return t;
+}
+const TEX = {};
+for (const n of ["seal", "seal_glow", "flame", "glow", "spark", "ring", "bolt"]) TEX[n] = texFrom(n);
+TEX.seal.encoding = THREE.sRGBEncoding;
+
+// materiau additif HDR (la couleur peut depasser 1 : c'est elle qui fait briller le bloom)
+function addMat(map, color, extra = {}) {
+  return new THREE.ShaderMaterial({
+    uniforms: { map: { value: map }, uColor: { value: color.clone ? color.clone() : color }, uAlpha: { value: 1 } },
+    vertexShader: "varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }",
+    fragmentShader: "uniform sampler2D map; uniform vec3 uColor; uniform float uAlpha; varying vec2 vUv;" +
+      "void main(){ float a = texture2D(map, vUv).a * uAlpha; gl_FragColor = vec4(uColor * a, 1.0); }",
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, ...extra,
+  });
+}
+
+// =====================================================================================
+//  Cour du domaine Hyuga, la nuit
+// =====================================================================================
+const hemi = new THREE.HemisphereLight(0x3a4c70, 0x1a140e, 0.55);
+scene.add(hemi);
+const moon = new THREE.DirectionalLight(0x9db3e0, 0.42);
+moon.position.copy(V(-700, 500, 1400));
+moon.castShadow = true;
+moon.shadow.mapSize.set(2048, 2048);
+Object.assign(moon.shadow.camera, { left: -700, right: 700, top: 700, bottom: -700, near: 100, far: 4000 });
+moon.shadow.bias = -0.0004; moon.shadow.normalBias = 0.6;
+world.add(moon); world.add(moon.target);
+
+function canvasTex(size, paint, rep) {
+  const c = document.createElement("canvas");
+  c.width = c.height = size;
+  paint(c.getContext("2d"), size);
+  const t = new THREE.CanvasTexture(c);
+  t.encoding = THREE.sRGBEncoding;
+  t.anisotropy = 8;
+  if (rep) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rep, rep); }
+  return t;
+}
+const dirtTex = canvasTex(1024, (g, s) => {
+  g.fillStyle = "#7a6650"; g.fillRect(0, 0, s, s);
+  for (let i = 0; i < 1400; i++) {
+    g.fillStyle = ["#8a7459", "#6c5945", "#94806a", "#5f4e3d"][i % 4]; g.globalAlpha = rand(.06, .18);
+    g.beginPath(); g.ellipse(rand(0, s), rand(0, s), rand(6, 40), rand(6, 40), rand(0, 3), 0, 7); g.fill();
+  }
+  g.globalAlpha = .5;
+  for (let i = 0; i < 2500; i++) { g.fillStyle = Math.random() < .5 ? "#a8957c" : "#4e4033"; g.fillRect(rand(0, s), rand(0, s), rand(1, 3), rand(1, 3)); }
+  const img = g.getImageData(0, 0, s, s), d = img.data;
+  for (let i = 0; i < d.length; i += 4) { const n = (Math.random() - .5) * 14; d[i] += n; d[i + 1] += n; d[i + 2] += n; }
+  g.putImageData(img, 0, 0);
+}, 10);
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(6000, 6000), new THREE.MeshStandardMaterial({ map: dirtTex, roughness: .95 }));
+ground.receiveShadow = true;
+world.add(ground);
+
+const std = (color, rough = .9, extra = {}) => new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: 0, ...extra });
+const M = { stone: std(0x6d6a66), stoneDark: std(0x4a4845), wood: std(0x3a2a1f, .8), plaster: std(0xd8d2c4), roof: std(0x24262b, .7),
+  bark: std(0x2f241c), leaf: [std(0x1d3020), std(0x24391f), std(0x18281a)], rock: std(0x3c414a, 1), moss: std(0x26361f) };
+function mesh(geo, mat, pos, rot) {
+  const m = new THREE.Mesh(geo, mat);
+  m.position.copy(pos); if (rot) m.rotation.set(rot.x || 0, rot.y || 0, rot.z || 0);
+  m.castShadow = m.receiveShadow = true; world.add(m); return m;
+}
+const box = (w, d, h) => new THREE.BoxGeometry(w, d, h);
+const cylZ = (r1, r2, h, s = 16) => { const g = new THREE.CylinderGeometry(r1, r2, h, s); g.rotateX(Math.PI / 2); return g; };
+
+// lanterne de pierre (toro) : la fenetre du foyer brille et eclaire la cour
+const lanterns = [];
+function toro(x, y, s = 1) {
+  mesh(cylZ(9 * s, 11 * s, 4 * s, 8), M.stone, V(x, y, 2 * s));
+  mesh(cylZ(3 * s, 3.6 * s, 22 * s, 8), M.stone, V(x, y, 15 * s));
+  mesh(box(16 * s, 16 * s, 3 * s), M.stone, V(x, y, 27 * s));
+  mesh(box(12 * s, 12 * s, 11 * s), M.stoneDark, V(x, y, 34 * s));
+  mesh(cylZ(1, 15 * s, 8 * s, 4), M.stone, V(x, y, 43 * s), { z: Math.PI / 4 });
+  mesh(cylZ(.1, 2.5 * s, 4 * s, 8), M.stone, V(x, y, 49 * s));
+  const fire = new THREE.Mesh(box(12.4 * s, 7 * s, 6.5 * s), new THREE.MeshBasicMaterial({ color: new THREE.Color(2.4, 1.3, .55), toneMapped: false }));
+  fire.position.copy(V(x, y, 34 * s)); world.add(fire);
+  const fire2 = fire.clone(); fire2.scale.set(7 / 12.4, 12.4 / 7, 1); world.add(fire2);
+  const l = new THREE.PointLight(0xffa255, 1.5, 520, 2);
+  l.position.copy(V(x, y, 36 * s)); world.add(l);
+  lanterns.push({ l, base: 1.5, seed: rand(0, 9) });
+}
+toro(-70, 95); toro(110, -120, 1.1);
+
+// facade du domaine : estrade, poteaux, shoji eclaires de l'interieur, toit sombre
+(function house() {
+  const X = 330;
+  mesh(box(60, 520, 18), M.wood, V(X, 0, 9));
+  for (let y = -250; y <= 250; y += 62.5) mesh(box(6, 6, 120), M.wood, V(X - 20, y, 78));
+  const shoji = new THREE.MeshStandardMaterial({ color: 0xe9dfc7, roughness: .9, emissive: new THREE.Color(0xffc27a), emissiveIntensity: .32 });
+  for (let y = -219; y <= 219; y += 62.5) {
+    mesh(box(2, 56, 96), shoji, V(X - 14, y, 66));
+    for (let k = -2; k <= 2; k++) mesh(box(2.4, 1.2, 96), M.wood, V(X - 15, y + k * 11, 66));
+    for (let z = 26; z <= 106; z += 16) mesh(box(2.4, 56, 1.2), M.wood, V(X - 15, y, z));
+  }
+  mesh(box(70, 560, 6), M.wood, V(X - 5, 0, 140));
+  mesh(box(110, 600, 8), M.roof, V(X - 15, 0, 150), { y: rad(-18) });
+  mesh(box(80, 600, 8), M.roof, V(X + 30, 0, 176), { y: rad(22) });
+})();
+
+// falaise et rochers en fond (comme dans la video), arbres sombres
+for (let i = 0; i < 14; i++) {
+  const a = rad(110 + i * 11), d = rand(700, 900);
+  const r = rand(120, 260);
+  const m = mesh(new THREE.DodecahedronGeometry(r, 1), M.rock, V(Math.cos(a) * d, Math.sin(a) * d, r * .5));
+  m.scale.set(1, rand(.7, 1.3), rand(1.2, 2.2)); m.rotation.set(rand(0, 3), rand(0, 3), rand(0, 3));
+}
+function tree(x, y, s) {
+  mesh(cylZ(10 * s, 16 * s, 220 * s, 10), M.bark, V(x, y, 110 * s));
+  for (let i = 0; i < 6; i++) {
+    const b = mesh(new THREE.IcosahedronGeometry(rand(60, 95) * s, 1), M.leaf[i % 3],
+      V(x + rand(-80, 80) * s, y + rand(-80, 80) * s, (200 + rand(0, 90)) * s));
+    b.scale.set(1, 1, .7);
+  }
+}
+for (const [x, y, s] of [[-420, 300, 1.3], [-300, 480, 1.1], [-560, -80, 1.4], [-200, -480, 1.2], [80, 520, 1.2], [160, -520, 1.3], [-620, 330, 1.2]]) tree(x, y, s);
+for (let i = 0; i < 18; i++) {
+  const a = rand(0, 6.28), d = rand(380, 560);
+  const b = mesh(new THREE.IcosahedronGeometry(rand(20, 36), 1), M.moss, V(Math.cos(a) * d, Math.sin(a) * d, 12));
+  b.scale.set(1, 1, .6);
+}
+// etoiles
+{
+  const g = new THREE.BufferGeometry(), n = 900, p = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) {
+    const th = rand(0, 6.28), ph = rand(.08, 1.4), r = 9000;
+    p.set([Math.cos(th) * Math.cos(ph) * r, Math.sin(ph) * r, Math.sin(th) * Math.cos(ph) * r], i * 3);
+  }
+  g.setAttribute("position", new THREE.BufferAttribute(p, 3));
+  scene.add(new THREE.Points(g, new THREE.PointsMaterial({ color: 0xbfd0ff, size: 2, sizeAttenuation: false, fog: false })));
+}
+
+// =====================================================================================
+//  Personnages : squelette ValveBiped (memes os et proportions qu'un joueur GMod)
+// =====================================================================================
+const BONES = [["Pelvis", null, 0, 0, 38], ["Spine", "Pelvis", 0, 0, 41], ["Spine1", "Spine", 0, 0, 46], ["Spine2", "Spine1", 0, 0, 51],
+  ["Spine4", "Spine2", 0, 0, 57], ["Neck1", "Spine4", 0, 0, 62], ["Head1", "Neck1", 0, 0, 65]];
+for (const s of ["R", "L"]) {
+  const y = s === "R" ? -1 : 1;
+  const a = (n, par, x, yy, z) => BONES.push([s + "_" + n, par ? s + "_" + par : "Pelvis", x, yy * y, z]);
+  a("Thigh", null, 0, 4, 37); a("Calf", "Thigh", 0, 4, 20); a("Foot", "Calf", 0, 4, 4); a("Toe0", "Foot", 5, 4, 1);
+  BONES.push([s + "_Clavicle", "Spine4", 0, 2 * y, 58]);
+  a("UpperArm", "Clavicle", 0, 7, 57); a("Forearm", "UpperArm", 0, 8, 45); a("Hand", "Forearm", 0, 8.5, 34);
+  const fx = [1.2, 0.8, 0, -0.8, -1.5];
+  for (let f = 0; f < 5; f++) {
+    const x = fx[f], z0 = f === 0 ? 33 : 30.5;
+    a("Finger" + f, "Hand", x, 8.5, z0);
+    a("Finger" + f + "1", "Finger" + f, x + (f === 0 ? .6 : 0), 8.5, z0 - 1.7);
+    a("Finger" + f + "2", "Finger" + f + "1", x + (f === 0 ? 1 : 0), 8.5, z0 - 3);
+  }
+}
+const BID = {}; BONES.forEach((b, i) => BID[b[0]] = i);
+const PARENT = BONES.map((b) => b[1] ? BID[b[1]] : -1);
+const KIDS = BONES.map(() => []); PARENT.forEach((p, i) => { if (p >= 0) KIDS[p].push(i); });
+const REST = BONES.map((b) => V(b[2], b[3], b[4]));
+const SUB = BONES.map((_, i) => { const out = []; const st = [i]; while (st.length) { const b = st.pop(); out.push(b); st.push(...KIDS[b]); } return out; });
+
+function capsuleGeo(r1, r2, L, seg = 14) {
+  const pts = [];
+  for (let i = 0; i <= 6; i++) { const a = -Math.PI / 2 + (i / 6) * Math.PI / 2; pts.push(new THREE.Vector2(Math.max(.001, r1 * Math.cos(a)), r1 * Math.sin(a))); }
+  for (let i = 0; i <= 6; i++) { const a = (i / 6) * Math.PI / 2; pts.push(new THREE.Vector2(Math.max(.001, r2 * Math.cos(a)), L + r2 * Math.sin(a))); }
+  return new THREE.LatheGeometry(pts, seg);
+}
+function between(geo, a, b) {
+  const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), nrm(sub(b, a)));
+  geo.applyMatrix4(new THREE.Matrix4().makeRotationFromQuaternion(q));
+  geo.translate(a.x, a.y, a.z);
+  return geo;
+}
+
+class Ninja {
+  constructor(look) {
+    this.look = look; this.pos = V(); this.yaw = 0; this.parts = [];
+    this.mats = BONES.map(() => new THREE.Matrix4());
+    this.invRest = REST.map((p) => new THREE.Matrix4().makeTranslation(-p.x, -p.y, -p.z));
+    this.breath = rand(0, 6);
+    this.pose_ = { seiza: 0, look: 0, shake: 0, elder: 0, reach: 0, forehead: null };
+    this.mat = {};
+    this.build();
+  }
+  m(color, rough = .85, sheen = 0) {
+    const k = color + ":" + rough;
+    if (!this.mat[k]) this.mat[k] = std(color, rough);
+    return this.mat[k];
+  }
+  part(bone, geo, color, rough) {
+    const mm = new THREE.Mesh(geo, typeof color === "object" ? color : this.m(color, rough));
+    mm.matrixAutoUpdate = false; mm.castShadow = true; mm.receiveShadow = true;
+    world.add(mm); this.parts.push({ m: mm, b: BID[bone] }); return mm;
+  }
+  limb(bone, a, b, r1, r2, color, rough) { return this.part(bone, between(capsuleGeo(r1, r2, dist(REST[BID[a]], REST[BID[b]])), REST[BID[a]], REST[BID[b]]), color, rough); }
+  ell(bone, c, sx, sy, sz, color, rough) { const g = new THREE.SphereGeometry(1, 24, 16); g.scale(sx, sy, sz); g.translate(c.x, c.y, c.z); return this.part(bone, g, color, rough); }
+  build() {
+    const L = this.look;
+    // bassin et jambes : hakama large
+    this.ell("Pelvis", V(0, 0, 37.5), 7.2, 8.8, 6, L.hakama);
+    // haut : kimono croise, ceinture
+    this.limb("Spine", "Spine", "Spine1", 6.6, 6.8, L.top);
+    this.ell("Spine2", V(0.2, 0, 51), 6.4, 8.4, 8.6, L.top);
+    this.ell("Spine4", V(0, 0, 57.4), 4.6, 7.8, 3.6, L.top);
+    const obi = new THREE.CylinderGeometry(7.4, 7.4, 3.6, 24); obi.rotateX(Math.PI / 2); obi.scale(.95, 1.2, 1); obi.translate(0, 0, 43.5);
+    this.part("Spine", obi, L.obi);
+    // col croise (bande plus sombre en V)
+    for (const y of [-1, 1]) {
+      const c = new THREE.BoxGeometry(1, 1.5, 12); c.rotateX(rad(-y * 24)); c.translate(6.2, y * 2.2, 54); this.part("Spine2", c, L.collar);
+    }
+    this.limb("Neck1", "Neck1", "Head1", 2.1, 2.1, L.skin, .6);
+    const head = new THREE.SphereGeometry(4.4, 32, 24); head.scale(1.05, .95, 1.08); head.translate(0.4, 0, 67.6);
+    this.part("Head1", head, L.skin, .6);
+    // visage peint : yeux Byakugan (iris tres pales, sans pupille), sourcils, nez, bouche
+    const face = this.part("Head1", headPatch(-70, 70, 65.0, 70.0, .06), new THREE.MeshStandardMaterial({
+      map: faceTex(L.elderFace), transparent: true, alphaTest: .04, roughness: .55, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }));
+    face.castShadow = false;
+    L.hair(this);
+    for (const s of ["R", "L"]) {
+      const side = s === "R" ? -1 : 1;
+      // manches larges
+      this.limb(s + "_UpperArm", s + "_UpperArm", s + "_Forearm", 2.9, 2.8, L.top);
+      this.limb(s + "_Forearm", s + "_Forearm", s + "_Hand", 2.7, 2.3, L.sleeve);
+      this.limb(s + "_Forearm", s + "_Forearm", s + "_Hand", 1.8, 1.55, L.skin, .6);
+      const palm = new THREE.BoxGeometry(3.3, 1.35, 4.2); palm.translate(-0.15, side * 8.5, 32.3); this.part(s + "_Hand", palm, L.skin, .6);
+      for (let f = 0; f < 5; f++) {
+        const n = s + "_Finger" + f, r = f === 0 ? .62 : .5;
+        this.limb(n, n, n + "1", r, r, L.skin, .6);
+        this.limb(n + "1", n + "1", n + "2", r, r * .95, L.skin, .6);
+        const a = REST[BID[n + "1"]], b = REST[BID[n + "2"]];
+        this.part(n + "2", between(capsuleGeo(r * .95, r * .8, 1.1), b, add(b, mul(nrm(sub(b, a)), 1.1))), L.skin, .6);
+      }
+      this.limb(s + "_Thigh", s + "_Thigh", s + "_Calf", 5.2, 4.9, L.hakama);
+      this.limb(s + "_Calf", s + "_Calf", s + "_Foot", 4.8, 4.2, L.hakama);
+      const tabi = new THREE.BoxGeometry(8.6, 3.4, 2.8); tabi.translate(2.4, side * 4, 2.1); this.part(s + "_Foot", tabi, L.tabi);
+    }
+  }
+  root() { const m = new THREE.Matrix4().makeRotationZ(rad(this.yaw)); m.setPosition(this.pos.x, this.pos.y, this.pos.z); return m; }
+  P(b) { const e = this.mats[b].elements; return V(e[12], e[13], e[14]); }
+  rotAxis(b, axis, ang, pivot) { if (Math.abs(ang) < 1e-7) return; this.rotM(b, new THREE.Matrix4().makeRotationAxis(nrm(axis), ang), pivot); }
+  rotM(b, R, pivot) {
+    const rp = pivot.clone().applyMatrix4(R);
+    const D = R.clone().setPosition(pivot.x - rp.x, pivot.y - rp.y, pivot.z - rp.z);
+    for (const k of SUB[b]) this.mats[k].premultiply(D);
+  }
+  translate(off) { const D = new THREE.Matrix4().makeTranslation(off.x, off.y, off.z); for (const k of SUB[BID.Pelvis]) this.mats[k].premultiply(D); }
+  rotBetween(b, from, to, pivot, w = 1) {
+    from = nrm(from); to = nrm(to);
+    const ax = crs(from, to), s = len(ax), c = clamp(dot(from, to), -1, 1);
+    if (s < 1e-6) return;
+    this.rotAxis(b, mul(ax, 1 / s), Math.atan2(s, c) * w, pivot);
+  }
+  aim(b, child, dir, w = 1) { const p = this.P(b); this.rotBetween(b, sub(this.P(child), p), dir, p, w); }
+  twoBone(a, b, c, target, pole, w) {
+    const A = this.P(a), B = this.P(b), Cc = this.P(c);
+    const L1 = dist(A, B), L2 = dist(B, Cc);
+    const T = lerpV(Cc, target, w), toT = sub(T, A);
+    const d = clamp(len(toT), Math.abs(L1 - L2) + .05, (L1 + L2) * .999), dir = nrm(toT);
+    let cur = sub(sub(B, A), mul(dir, dot(sub(B, A), dir)));
+    let pl = sub(pole, mul(dir, dot(pole, dir)));
+    if (len(cur) > 1e-3) { cur = nrm(cur); pl = len(pl) > 1e-3 ? nrm(lerpV(cur, nrm(pl), w)) : cur; }
+    if (len(pl) < 1e-3) return;
+    pl = nrm(pl);
+    const aa = (L1 * L1 - L2 * L2 + d * d) / (2 * d), h = Math.sqrt(Math.max(0, L1 * L1 - aa * aa));
+    const knee = add(add(A, mul(dir, aa)), mul(pl, h));
+    this.rotBetween(a, sub(B, A), sub(knee, A), A);
+    const B2 = this.P(b), C2 = this.P(c);
+    this.rotBetween(b, sub(C2, B2), sub(add(A, mul(dir, d)), B2), B2);
+  }
+  curl(ids, palm, angs, w) {
+    let seg = null;
+    for (let i = 0; i < 3; i++) {
+      const p = this.P(ids[i]);
+      if (i < 2) seg = sub(this.P(ids[i + 1]), p);
+      const ax = crs(seg, palm);
+      if (len(ax) > 1e-4) this.rotAxis(ids[i], ax, rad(angs[i]) * w, p);
+    }
+  }
+  // portage de Hand() de cl_pose.lua
+  hand(s, dir, palmT, w, extend) {
+    const b = BID, side = s === "R" ? 1 : -1;
+    const hp = this.P(b[s + "_Hand"]), mid = this.P(b[s + "_Finger2"]);
+    const f = nrm(sub(mid, hp)), across = sub(this.P(b[s + "_Finger1"]), this.P(b[s + "_Finger4"]));
+    let palm = side > 0 ? mul(crs(f, across), -1) : crs(f, across);
+    palm = nrm(sub(palm, mul(f, dot(palm, f))));
+    dir = nrm(dir);
+    palmT = nrm(sub(palmT, mul(dir, dot(palmT, dir))));
+    const Bc = new THREE.Matrix4().makeBasis(f, palm, crs(f, palm));
+    const Bd = new THREE.Matrix4().makeBasis(dir, palmT, crs(dir, palmT));
+    const q = new THREE.Quaternion().setFromRotationMatrix(Bd.multiply(Bc.transpose()));
+    this.rotM(b[s + "_Hand"], new THREE.Matrix4().makeRotationFromQuaternion(new THREE.Quaternion().slerp(q, w)), hp);
+    const pn = nrm(lerpV(palm, palmT, w));
+    const fing = (k) => [b[s + "_Finger" + k], b[s + "_Finger" + k + "1"], b[s + "_Finger" + k + "2"]];
+    if (extend) {
+      for (const k of [1, 2]) { const ids = fing(k); this.aim(ids[0], ids[1], dir, w); this.aim(ids[1], ids[2], dir, w); }
+      this.curl(fing(3), pn, [78, 88, 60], w); this.curl(fing(4), pn, [82, 88, 60], w); this.curl(fing(0), pn, [35, 40, 25], w);
+    } else {
+      for (let k = 1; k < 5; k++) this.curl(fing(k), pn, [10, 12, 8], w);
+    }
+  }
+  // portage de Seiza() de cl_pose.lua
+  seiza(w, look, shake, t) {
+    const b = BID, O = this.pos, F = fwd(this.yaw), U = UP, Rt = crs(F, U);
+    const hip0 = this.P(b.R_Thigh), L1 = dist(hip0, this.P(b.R_Calf)), L2 = dist(this.P(b.R_Calf), this.P(b.R_Foot));
+    const drop = Math.max(0, (hip0.z - O.z) - 10.5);
+    this.translate(mul(add(mul(U, -drop), mul(F, -L1 * .35)), w));
+    for (const s of ["R", "L"]) {
+      const side = s === "R" ? 1 : -1, hip = this.P(b[s + "_Thigh"]);
+      const knee = add(add(V(hip.x, hip.y, O.z + 3), mul(F, L1 * .97)), mul(Rt, side * 2.5));
+      const ankle = add(add(sub(knee, mul(F, L2 * .97)), mul(U, 1.5)), mul(Rt, side * .5));
+      this.twoBone(b[s + "_Thigh"], b[s + "_Calf"], b[s + "_Foot"], ankle, nrm(sub(knee, hip)), w);
+      this.aim(b[s + "_Foot"], b[s + "_Toe0"], add(mul(F, -.95), mul(U, -.3)), w);
+    }
+    const lean = nrm(crs(U, F));
+    this.rotAxis(b.Spine, lean, rad(4) * w, this.P(b.Spine));
+    const hp = this.P(b.Head1);
+    this.rotAxis(b.Head1, lean, rad(lerp(10, -12, look)) * w, hp);
+    if (shake > 0) {
+      this.rotAxis(b.Head1, U, rad(Math.sin(t * 31) * 2.5 * shake), hp);
+      this.rotAxis(b.Head1, lean, rad(Math.sin(t * 42.5) * 1.8 * shake), hp);
+    }
+    for (const s of ["R", "L"]) {
+      const side = s === "R" ? 1 : -1, hip = this.P(b[s + "_Thigh"]);
+      const wrist = add(add(add(hip, mul(F, L1 * .45)), mul(U, 4.5)), mul(Rt, side * 1.2));
+      this.twoBone(b[s + "_UpperArm"], b[s + "_Forearm"], b[s + "_Hand"], wrist, sub(mul(Rt, side), mul(F, .4)), w);
+      this.hand(s, sub(F, mul(U, .25)), mul(U, -1), w, false);
+    }
+  }
+  // portage de Elder() de cl_pose.lua
+  elder(w, reach, forehead, hover = 0) {
+    const b = BID, F = fwd(this.yaw);
+    if (reach > 0) this.rotAxis(b.Spine, nrm(crs(UP, F)), rad(14) * reach * w, this.P(b.Spine));
+    const neck = this.P(b.Neck1), up = nrm(sub(neck, this.P(b.Spine)));
+    const fw = nrm(sub(F, mul(up, dot(F, up)))), rt = crs(fw, up);
+    const sealWrist = add(add(sub(neck, mul(up, 9)), mul(fw, 11)), mul(rt, 1.5));
+    let wrist = sealWrist, dir = add(mul(up, .95), mul(fw, .3)), palm = mul(rt, -1);
+    if (reach > 0 && forehead) {
+      const toF = nrm(sub(forehead, sealWrist));
+      wrist = lerpV(sealWrist, add(sub(forehead, mul(toF, 6.5 + 6 * hover)), mul(up, 3 * hover)), reach);
+      dir = lerpV(dir, add(toF, mul(up, .15)), reach);
+      palm = lerpV(palm, add(mul(up, -.6), mul(rt, -.4)), reach);
+    }
+    this.twoBone(b.R_UpperArm, b.R_Forearm, b.R_Hand, wrist, sub(sub(rt, mul(up, .8)), mul(fw, .2)), w);
+    this.hand("R", dir, palm, w, true);
+    const back = add(add(sub(this.P(b.Pelvis), mul(fw, 6)), mul(up, 4)), mul(rt, -1));
+    this.twoBone(b.L_UpperArm, b.L_Forearm, b.L_Hand, back, sub(mul(rt, -1), mul(fw, .5)), w * .85);
+  }
+  pose(t) {
+    const R = this.root();
+    for (let i = 0; i < BONES.length; i++) this.mats[i].makeTranslation(REST[i].x, REST[i].y, REST[i].z).premultiply(R);
+    const F = fwd(this.yaw), Rt = crs(F, UP), b = BID;
+    // repos : respiration, bras le long du corps, doigts detendus
+    this.rotAxis(b.Spine, Rt, rad(1.2 * Math.sin(t * 1.6 + this.breath)), this.P(b.Spine));
+    for (const s of ["R", "L"]) {
+      const side = s === "R" ? 1 : -1;
+      this.rotAxis(b[s + "_UpperArm"], F, rad(9) * side, this.P(b[s + "_UpperArm"]));
+      this.rotAxis(b[s + "_Forearm"], Rt, -rad(12), this.P(b[s + "_Forearm"]));
+      for (let f = 1; f < 5; f++) this.curl([b[s + "_Finger" + f], b[s + "_Finger" + f + "1"], b[s + "_Finger" + f + "2"]], mul(Rt, -side), [18, 22, 14], 1);
+    }
+    const p = this.pose_;
+    if (p.seiza > .001) this.seiza(p.seiza, p.look, p.shake, t);
+    if (p.elder > .001) this.elder(p.elder, p.reach, p.forehead, p.hover || 0);
+    for (const q of this.parts) { q.m.matrix.multiplyMatrices(this.mats[q.b], this.invRest[q.b]); q.m.matrixWorldNeedsUpdate = true; }
+  }
+  head() { return this.mats[BID.Head1]; }
+}
+
+// coiffures : longs cheveux noirs attaches bas (branche secondaire), cheveux blancs (ancien)
+// coque qui epouse la tete (ellipsoide de la tete), de l'angle a0 a a1 et de la hauteur z0 a z1
+function headPatch(a0, a1, z0, z1, off) {
+  const N = 28, Mv = 10, pos = [], uv = [], idx = [];
+  for (let j = 0; j <= Mv; j++) for (let i = 0; i <= N; i++) {
+    const u = i / N, v = j / Mv, th = rad(lerp(a1, a0, u)), z = lerp(z1, z0, v), h = z - 67.6;
+    const k = Math.sqrt(Math.max(.05, 1 - (h / 4.75) ** 2));
+    pos.push(0.4 + Math.cos(th) * (4.62 * k + off), Math.sin(th) * (4.18 * k + off), z);
+    uv.push(u, 1 - v);
+  }
+  for (let j = 0; j < Mv; j++) for (let i = 0; i < N; i++) { const a = j * (N + 1) + i, b = a + 1, c = a + N + 1, d = c + 1; idx.push(a, c, b, b, c, d); }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+  g.setIndex(idx); g.computeVertexNormals();
+  return g;
+}
+// texture du visage (u = 0 a droite du personnage, vu de face a gauche)
+function faceTex(old) {
+  const W = 1024, H = 512, c = document.createElement("canvas"); c.width = W; c.height = H;
+  const g = c.getContext("2d");
+  const U = (deg) => (1 - (deg + 70) / 140) * W, Vz = (z) => (70 - z) / 5 * H;
+  const ink = "#1c1820";
+  for (const sd of [-1, 1]) {
+    const cx = U(sd * 21.5), cy = Vz(68.1), ew = 50, eh = 44;
+    // blanc de l'oeil
+    g.fillStyle = "#fbfbff"; g.beginPath(); g.ellipse(cx, cy, ew, eh * .62, 0, 0, 7); g.fill();
+    g.strokeStyle = "rgba(80,70,95,.55)"; g.lineWidth = 3; g.stroke();
+    // iris Byakugan : grand, tres pale, liseré mauve, sans pupille
+    const ir = g.createRadialGradient(cx, cy + 2, 2, cx, cy + 2, eh * .62);
+    ir.addColorStop(0, "#f4f1ff"); ir.addColorStop(.6, "#d4cdf0"); ir.addColorStop(1, "#8f86c4");
+    g.fillStyle = ir; g.beginPath(); g.arc(cx, cy + 2, eh * .5, 0, 7); g.fill();
+    g.strokeStyle = "#7d74b4"; g.lineWidth = 3; g.stroke();
+    g.fillStyle = "rgba(255,255,255,.95)"; g.beginPath(); g.arc(cx + 7, cy - 6, 5, 0, 7); g.fill();
+    // paupiere superieure epaisse avec une pointe vers l'exterieur
+    g.strokeStyle = ink; g.lineWidth = 7; g.lineCap = "round";
+    g.beginPath(); g.moveTo(cx - ew, cy + 4); g.quadraticCurveTo(cx, cy - eh * .95, cx + ew + 6, cy - 2); g.stroke();
+    g.lineWidth = 4; g.beginPath(); g.moveTo(cx - ew * .7, cy + eh * .55); g.quadraticCurveTo(cx, cy + eh * .8, cx + ew * .7, cy + eh * .5); g.stroke();
+    // sourcil
+    g.lineWidth = old ? 12 : 9; g.strokeStyle = old ? "#bdbdc2" : ink;
+    g.beginPath(); g.moveTo(cx - ew * 1.05, Vz(68.95) + (old ? 6 : 0)); g.quadraticCurveTo(cx, Vz(69.25), cx + ew * 1.1, Vz(68.95) + (old ? -8 : 4)); g.stroke();
+  }
+  // nez et bouche, traits discrets comme dans l'anime
+  g.strokeStyle = "rgba(120,70,60,.55)"; g.lineWidth = 5;
+  g.beginPath(); g.moveTo(U(-2), Vz(67.2)); g.lineTo(U(2.5), Vz(66.75)); g.stroke();
+  g.strokeStyle = "rgba(110,55,50,.8)"; g.lineWidth = 6;
+  g.beginPath(); g.moveTo(U(-6), Vz(65.95)); g.quadraticCurveTo(U(0), Vz(65.85), U(6), Vz(65.95)); g.stroke();
+  if (old) {   // rides du front et des joues
+    g.strokeStyle = "rgba(110,70,55,.35)"; g.lineWidth = 4;
+    for (const z of [69.75]) { g.beginPath(); g.moveTo(U(-18), Vz(z)); g.quadraticCurveTo(U(0), Vz(z + .15), U(18), Vz(z)); g.stroke(); }
+    for (const sd of [-1, 1]) { g.beginPath(); g.moveTo(U(sd * 12), Vz(67.0)); g.quadraticCurveTo(U(sd * 13), Vz(66.3), U(sd * 9), Vz(65.6)); g.stroke(); }
+  }
+  const t = new THREE.CanvasTexture(c); t.encoding = THREE.sRGBEncoding; t.anisotropy = 8;
+  return t;
+}
+function longHair(color, ponytail) {
+  return (n) => {
+    // calotte : couvre le crane, s'arrete juste au-dessus du sceau devant, descend jusqu'a la nuque derriere
+    const cap = new THREE.SphereGeometry(4.78, 40, 22, 0, Math.PI * 2, 0, rad(80));
+    cap.rotateX(Math.PI / 2);                                         // pole vers le haut (z)
+    cap.applyMatrix4(new THREE.Matrix4().makeRotationY(-rad(39)));   // bascule vers l'arriere
+    cap.scale(1.07, 1.03, 1.1); cap.translate(.35, 0, 67.75);
+    n.part("Head1", cap, color, .55);
+    const back = new THREE.SphereGeometry(4.6, 24, 16); back.scale(.85, .98, 1.05); back.translate(-1.6, 0, 67.2);
+    n.part("Head1", back, color, .55);
+    for (const y of [-1, 1]) {   // meches qui encadrent le visage
+      const lock = new THREE.BoxGeometry(1.6, .8, 7.5); lock.rotateX(rad(-y * 4)); lock.translate(1.6, y * 3.95, 66.4);
+      n.part("Head1", lock, color, .55);
+    }
+    if (ponytail) {
+      const pts = [V(-4.6, 0, 66), V(-5.4, 0, 62), V(-5.6, 0, 56), V(-5.2, 0, 49)];
+      for (let i = 0; i < pts.length - 1; i++) n.part(i < 1 ? "Head1" : "Spine4", between(capsuleGeo(1.5 - i * .3, 1.3 - i * .3, dist(pts[i], pts[i + 1])), pts[i], pts[i + 1]), color, .55);
+    }
+  };
+}
+const LOOKS = {
+  branch: { skin: 0xe8c3a2, top: 0xe9e6df, sleeve: 0xe2dfd6, collar: 0x9aa0aa, obi: 0x2b2c33, hakama: 0x23252c, tabi: 0xe6e3dc, hairC: 0x15151a },
+  elder: { elderFace: true, skin: 0xdcb595, top: 0x6a4d3b, sleeve: 0x5f4535, collar: 0xd8d0c0, obi: 0x2a2018, hakama: 0x2f2620, tabi: 0xe0dcd2, hairC: 0xd5d6d9 },
+};
+LOOKS.branch.hair = longHair(0x15151a, true);
+LOOKS.elder.hair = longHair(0xd5d6d9, true);
+
+const target = new Ninja(LOOKS.branch);   // membre de la branche secondaire
+target.pos = V(0, 0, 0); target.yaw = 180;
+const elderN = new Ninja(LOOKS.elder);    // ancien de la branche principale
+elderN.pos = V(-C.ElderDistance, 0, 0); elderN.yaw = 0;
+
+// =====================================================================================
+//  Le sceau sur le front : bande courbe qui epouse la tete, revelee de gauche a droite
+// =====================================================================================
+function sealStrip(widthScale) {
+  const N = 32, Mv = 6, W = C.SealWidth * widthScale, H = W / 4, half = (W / 2) / 4.2;
+  const pos = [], uv = [], idx = [];
+  for (let j = 0; j <= Mv; j++) for (let i = 0; i <= N; i++) {
+    const u = i / N, v = j / Mv;
+    const th = (0.5 - u) * 2 * half;
+    const h = C.SealUp + (0.5 - v) * H;                     // hauteur au-dessus du centre de la tete
+    const k = Math.sqrt(Math.max(.1, 1 - (h / 4.75) ** 2));
+    pos.push(0.4 + Math.cos(th) * (4.62 * k + .1), -Math.sin(th) * (4.18 * k + .1), 67.6 + h);
+    uv.push(u, 1 - v);
+  }
+  for (let j = 0; j < Mv; j++) for (let i = 0; i < N; i++) {
+    const a = j * (N + 1) + i, b = a + 1, c = a + N + 1, d = c + 1;
+    idx.push(a, c, b, b, c, d);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  return g;
+}
+const sealMat = new THREE.ShaderMaterial({
+  uniforms: { map: { value: TEX.seal }, uProgress: { value: 0 }, uShade: { value: .5 }, uHot: { value: 0 } },
+  vertexShader: "varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }",
+  fragmentShader: `uniform sampler2D map; uniform float uProgress, uShade, uHot; varying vec2 vUv;
+    void main(){
+      if (vUv.x > uProgress) discard;
+      vec4 c = texture2D(map, vUv);
+      if (c.a < .02) discard;
+      vec3 col = pow(c.rgb, vec3(2.2));                        // texture sRGB -> lineaire
+      float edge = smoothstep(.07, 0., uProgress - vUv.x) * step(uProgress, .999);
+      col = mix(col * uShade, vec3(.8, 1.6, .7), edge * .85);  // le front de gravure brule
+      col += vec3(.15, .45, .1) * uHot * c.a;                   // le sceau tout frais luit encore
+      gl_FragColor = vec4(col, c.a);
+    }`,
+  transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
+});
+const sealGlowMat = new THREE.ShaderMaterial({
+  uniforms: { map: { value: TEX.seal_glow }, uProgress: { value: 0 }, uAlpha: { value: 0 } },
+  vertexShader: "varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }",
+  fragmentShader: `uniform sampler2D map; uniform float uProgress, uAlpha; varying vec2 vUv;
+    void main(){ float a = texture2D(map, vUv).a * uAlpha * smoothstep(uProgress + .015, uProgress - .01, vUv.x);
+      gl_FragColor = vec4(vec3(.28, .85, .2) * a, 1.0); }`,
+  transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3,
+});
+const sealMesh = target.part("Head1", sealStrip(1), sealMat);
+const sealGlow = target.part("Head1", sealStrip(1.07), sealGlowMat);
+sealMesh.castShadow = sealGlow.castShadow = false;
+sealMesh.renderOrder = 5; sealGlow.renderOrder = 6;
+// point de feu vert qui trace le sceau
+const sealSpark = new THREE.Sprite(new THREE.SpriteMaterial({ map: TEX.glow, color: 0xc8ffaa, blending: THREE.AdditiveBlending,
+  depthWrite: false, toneMapped: false, transparent: true }));
+sealSpark.scale.set(4, 4, 1); world.add(sealSpark);
+const sealLight = new THREE.PointLight(0x9dff7a, 0, 45, 2); world.add(sealLight);
+
+// point du front (coordonnees monde Source) a l'abscisse u du sceau
+function sealPoint(u) {
+  const half = (C.SealWidth / 2) / 4.2, th = (0.5 - u) * 2 * half, k = Math.sqrt(1 - (C.SealUp / 4.75) ** 2);
+  const p = V(0.4 + Math.cos(th) * (4.62 * k + .4), -Math.sin(th) * (4.18 * k + .4), 67.6 + C.SealUp);
+  return p.applyMatrix4(new THREE.Matrix4().multiplyMatrices(target.head(), target.invRest[BID.Head1]));
+}
+
+// =====================================================================================
+//  L'aura de chakra bleu (comme la video) : flammes, eclairs, lumiere, etincelles
+// =====================================================================================
+const AURA = { level: 0, base: V(0, 0, 0) };
+// langues de flamme : billboards cylindriques instancies, animes dans le shader
+const FLAMES = 220;
+const flameGeo = new THREE.InstancedBufferGeometry();
+flameGeo.copy(new THREE.PlaneGeometry(1, 1));
+flameGeo.instanceCount = FLAMES;
+const seeds = new Float32Array(FLAMES * 4);
+for (let i = 0; i < FLAMES; i++) seeds.set([rand(0, 6.283), Math.sqrt(rand(.15, 1)), rand(0, 1), rand(.9, 1.7)], i * 4);
+flameGeo.setAttribute("aSeed", new THREE.InstancedBufferAttribute(seeds, 4));
+const flameMat = new THREE.ShaderMaterial({
+  uniforms: { map: { value: TEX.flame }, uTime: { value: 0 }, uLevel: { value: 0 }, uBase: { value: V() },
+    uRadius: { value: C.AuraRadius }, uHeight: { value: C.AuraHeight },
+    uCore: { value: new THREE.Vector3(.4, .78, 1.75) }, uEdge: { value: new THREE.Vector3(.03, .14, .95) } },
+  vertexShader: `attribute vec4 aSeed; uniform float uTime, uLevel, uRadius, uHeight; uniform vec3 uBase;
+    varying vec2 vUv; varying float vA; varying float vSeed;
+    void main(){
+      float t = fract(uTime * aSeed.w * .9 + aSeed.z);
+      float ang = aSeed.x + uTime * .55 + t * 1.2;
+      float r = uRadius * aSeed.y * (1.0 - .45 * t) * (.75 + .25 * uLevel);
+      vec3 cS = uBase + vec3(cos(ang) * r, sin(ang) * r, 2.0 + t * uHeight * mix(.55, 1.0, 1.0 - aSeed.y) * uLevel);
+      vec3 c = (modelMatrix * vec4(cS, 1.0)).xyz;
+      vec3 toCam = cameraPosition - c; toCam.y = 0.0;
+      vec3 right = normalize(cross(vec3(0.0, 1.0, 0.0), normalize(toCam + vec3(1e-4))));
+      float w = mix(9.0, 4.0, t) * (.6 + .4 * uLevel), h = mix(18.0, 34.0, t) * (.5 + .5 * uLevel);
+      vec3 p = c + right * position.x * w + vec3(0.0, 1.0, 0.0) * (position.y + .45) * h;
+      vUv = uv; vA = pow(sin(3.14159 * t), .8) * uLevel * smoothstep(30.0, 75.0, distance(c, cameraPosition)); vSeed = aSeed.z;   // s'efface pres de l'objectif
+      gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
+    }`,
+  fragmentShader: `uniform sampler2D map; uniform float uTime; uniform vec3 uCore, uEdge; varying vec2 vUv; varying float vA; varying float vSeed;
+    void main(){
+      vec2 uv = vUv;
+      uv.x += sin(uv.y * 9.0 + uTime * 11.0 + vSeed * 30.0) * .06 * uv.y;
+      float a = texture2D(map, uv).a;
+      vec3 col = mix(uEdge, uCore, a * a);
+      gl_FragColor = vec4(col * a * vA * .42, 1.0);
+    }`,
+  transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+});
+const flames = new THREE.Mesh(flameGeo, flameMat);
+flames.frustumCulled = false; flames.renderOrder = 8;
+world.add(flames);
+
+// coeur lumineux, colonne, anneau au sol, onde de choc
+const glowMat = (hex, a = 1) => new THREE.SpriteMaterial({ map: TEX.glow, color: hex, blending: THREE.AdditiveBlending, depthWrite: false,
+  toneMapped: false, transparent: true, opacity: a });
+const column = [0, 1, 2, 3].map((k) => { const s = new THREE.Sprite(glowMat(0x3d7dff, .5)); world.add(s); return s; });
+const core = new THREE.Sprite(glowMat(0xbfe0ff, .7)); world.add(core);
+const ringMat = addMat(TEX.ring, new THREE.Vector3(.4, .9, 2.6));
+const ring = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), ringMat); ring.renderOrder = 7; world.add(ring);
+const waveMat = addMat(TEX.ring, new THREE.Vector3(1.4, 2.4, 3.2));
+const wave = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), waveMat); wave.renderOrder = 7; world.add(wave);
+const flash = new THREE.Sprite(glowMat(0xd2ffbe, .45)); world.add(flash);
+const auraLight = new THREE.PointLight(0x3f7fff, 0, 420, 2); world.add(auraLight);
+
+// eclairs : bandes tournees vers la camera, regenerees toutes les 40 a 90 ms
+class Beams {
+  constructor(map, color, maxV) {
+    this.pos = new Float32Array(maxV * 3); this.uv = new Float32Array(maxV * 2); this.idx = new Uint32Array(maxV * 3);
+    this.geo = new THREE.BufferGeometry();
+    this.geo.setAttribute("position", new THREE.BufferAttribute(this.pos, 3).setUsage(THREE.DynamicDrawUsage));
+    this.geo.setAttribute("uv", new THREE.BufferAttribute(this.uv, 2).setUsage(THREE.DynamicDrawUsage));
+    this.geo.setIndex(new THREE.BufferAttribute(this.idx, 1).setUsage(THREE.DynamicDrawUsage));
+    this.mesh = new THREE.Mesh(this.geo, addMat(map, color));
+    this.mesh.frustumCulled = false; this.mesh.renderOrder = 9; world.add(this.mesh);
+    this.max = maxV; this.nv = 0; this.ni = 0;
+  }
+  reset() { this.nv = 0; this.ni = 0; }
+  beam(pts, widths, cam) {
+    let pl = -1, pr = -1;
+    for (let i = 0; i < pts.length; i++) {
+      if (this.nv + 2 > this.max) return;
+      const tg = nrm(sub(pts[Math.min(pts.length - 1, i + 1)], pts[Math.max(0, i - 1)]));
+      let side = crs(tg, nrm(sub(cam, pts[i])));
+      side = len(side) < 1e-4 ? V(1, 0, 0) : nrm(side);
+      const hw = widths[i] / 2;
+      const l = this.nv++, r = this.nv++;
+      this.pos.set([pts[i].x - side.x * hw, pts[i].y - side.y * hw, pts[i].z - side.z * hw], l * 3);
+      this.pos.set([pts[i].x + side.x * hw, pts[i].y + side.y * hw, pts[i].z + side.z * hw], r * 3);
+      this.uv.set([0, i / (pts.length - 1)], l * 2); this.uv.set([1, i / (pts.length - 1)], r * 2);
+      if (i > 0) { this.idx.set([pl, l, r, pl, r, pr], this.ni); this.ni += 6; }
+      pl = l; pr = r;
+    }
+  }
+  flush() {
+    this.geo.attributes.position.needsUpdate = true; this.geo.attributes.uv.needsUpdate = true; this.geo.index.needsUpdate = true;
+    this.geo.setDrawRange(0, this.ni);
+  }
+}
+const boltsCore = new Beams(TEX.bolt, new THREE.Vector3(1.5, 2.1, 3.0), 600);
+const boltsGlow = new Beams(TEX.bolt, new THREE.Vector3(.08, .22, .9), 600);
+let bolts = [], nextBolt = 0;
+function newBolt(base) {
+  const a = rand(0, 6.283), h = rand(0, C.AuraHeight * .5), n = 6 + Math.floor(rand(0, 4)), L = rand(30, 72), pts = [];
+  for (let i = 0; i <= n; i++) {
+    const t = i / n, aa = a + rand(-.35, .35) + t * rand(-.6, .6), rr = C.AuraRadius * rand(.55, 1.05);
+    pts.push(add(base, V(Math.cos(aa) * rr, Math.sin(aa) * rr, h + t * L + rand(-3, 3))));
+  }
+  return { pts, die: now + rand(.05, .11), w: rand(1.2, 2.4) };
+}
+
+// etincelles : points additifs simules sur le CPU
+const MAXP = 700;
+const pGeo = new THREE.BufferGeometry();
+const pPos = new Float32Array(MAXP * 3), pSize = new Float32Array(MAXP), pAlpha = new Float32Array(MAXP), pCol = new Float32Array(MAXP * 3);
+pGeo.setAttribute("position", new THREE.BufferAttribute(pPos, 3).setUsage(THREE.DynamicDrawUsage));
+pGeo.setAttribute("size", new THREE.BufferAttribute(pSize, 1).setUsage(THREE.DynamicDrawUsage));
+pGeo.setAttribute("alpha", new THREE.BufferAttribute(pAlpha, 1).setUsage(THREE.DynamicDrawUsage));
+pGeo.setAttribute("color", new THREE.BufferAttribute(pCol, 3).setUsage(THREE.DynamicDrawUsage));
+const pMat = new THREE.ShaderMaterial({
+  uniforms: { map: { value: TEX.spark }, scale: { value: 500 } },
+  vertexShader: `attribute float size; attribute float alpha; attribute vec3 color; varying float vA; varying vec3 vC; uniform float scale;
+    void main(){ vA = alpha; vC = color; vec4 mv = modelViewMatrix * vec4(position,1.0);
+      gl_PointSize = size * scale / max(1.0, -mv.z); gl_Position = projectionMatrix * mv; }`,
+  fragmentShader: `uniform sampler2D map; varying float vA; varying vec3 vC;
+    void main(){ float a = texture2D(map, gl_PointCoord).a * vA; gl_FragColor = vec4(vC * a, 1.0); }`,
+  transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+});
+const sparkPts = new THREE.Points(pGeo, pMat); sparkPts.frustumCulled = false; sparkPts.renderOrder = 10; world.add(sparkPts);
+const parts = [];
+function spark(p, v, size, life, col, g = 30, drag = 0) {
+  if (parts.length < MAXP) parts.push({ p, v, size, life, age: 0, col, g, drag });
+}
+function stepSparks(dt) {
+  let k = 0;
+  for (let i = parts.length - 1; i >= 0; i--) {
+    const q = parts[i]; q.age += dt;
+    if (q.age >= q.life) { parts.splice(i, 1); continue; }
+    q.v = mul(q.v, Math.max(0, 1 - q.drag * dt)); q.v.z += q.g * dt; q.p = add(q.p, mul(q.v, dt));
+  }
+  for (const q of parts) {
+    const f = q.age / q.life;
+    pPos.set([q.p.x, q.p.y, q.p.z], k * 3); pSize[k] = q.size * (1 - f * .6); pAlpha[k] = 1 - f; pCol.set(q.col, k * 3); k++;
+  }
+  pGeo.setDrawRange(0, k);
+  for (const n of ["position", "size", "alpha", "color"]) pGeo.attributes[n].needsUpdate = true;
+}
+
+// =====================================================================================
+//  Sons
+// =====================================================================================
+const AUDIO = { ctx: null, buf: {}, on: false, loop: null };
+function b64buf(b64) { const s = atob(b64); const u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return u.buffer; }
+function initAudio() {
+  if (AUDIO.ctx) return;
+  try {
+    AUDIO.ctx = new (window.AudioContext || window.webkitAudioContext)();
+    AUDIO.gain = AUDIO.ctx.createGain(); AUDIO.gain.gain.value = .85; AUDIO.gain.connect(AUDIO.ctx.destination);
+    for (const [k, v] of Object.entries(window.HY_SND || {})) AUDIO.ctx.decodeAudioData(b64buf(v), (b) => AUDIO.buf[k] = b, () => {});
+  } catch (e) { AUDIO.ctx = null; }
+}
+function play(name, vol = 1, rate = 1) {
+  if (!AUDIO.on || !AUDIO.ctx || !AUDIO.buf[name]) return null;
+  const s = AUDIO.ctx.createBufferSource(); s.buffer = AUDIO.buf[name]; s.playbackRate.value = rate;
+  const g = AUDIO.ctx.createGain(); g.gain.value = vol; s.connect(g); g.connect(AUDIO.gain); s.start();
+  return { s, g };
+}
+function stopLoop() {
+  if (!AUDIO.loop) return;
+  const h = AUDIO.loop; AUDIO.loop = null;
+  try { h.g.gain.setTargetAtTime(0, AUDIO.ctx.currentTime, .25); h.s.stop(AUDIO.ctx.currentTime + 1.2); } catch (e) {}
+}
+$("sound").addEventListener("click", (e) => {
+  initAudio();
+  AUDIO.on = !AUDIO.on;
+  if (AUDIO.ctx && AUDIO.ctx.state === "suspended") AUDIO.ctx.resume();
+  $("sound").textContent = AUDIO.on ? "Son : activé" : "Son : coupé";
+  $("sound").setAttribute("aria-pressed", AUDIO.on);
+  if (!AUDIO.on) stopLoop();
+  e.currentTarget.blur();
+});
+
+// =====================================================================================
+//  Deroulement de la ceremonie (memes etapes que sv_core.lua)
+// =====================================================================================
+let now = 0, rite = { phase: PH.NONE, t0: 0 }, sealed = false, flashStart = -99, nextCrackle = 0;
+function setPhase(p) {
+  rite.phase = p; rite.t0 = now;
+  if (p === PH.PREP) play("rise", .9);
+  if (p === PH.AURA) { stopLoop(); const h = play("aura_loop", .6); if (h) { h.s.loop = true; AUDIO.loop = h; } }
+  if (p === PH.MARK) play("seal", .9);
+  if (p === PH.SEALED) { sealed = true; flashStart = now; stopLoop(); play("flash", 1); burst(); }
+  if (p === PH.HOLD) play("fade", .7);
+}
+function startRite() {
+  initAudio();
+  sealed = false; flashStart = -99;
+  setPhase(PH.PREP);
+}
+function tickRite() {
+  if (rite.phase === PH.NONE) return;
+  if (now - rite.t0 >= PHASE_TIME[rite.phase]) {
+    if (rite.phase === PH.HOLD) { rite.phase = PH.NONE; return; }
+    setPhase(rite.phase + 1);
+  }
+}
+const markProgress = () => rite.phase === PH.MARK ? ease((now - rite.t0) / C.MarkTime) : (sealed ? 1 : 0);
+function auraLevel() {
+  const el = now - rite.t0, p = rite.phase;
+  if (p === PH.PREP) return .3 * ease(el / C.PrepTime);
+  if (p === PH.AURA) return lerp(.3, 1, ease(el / C.AuraTime));
+  if (p === PH.MARK) return lerp(1, .6, ease(el / .8));
+  if (p === PH.SEALED) { const k = el / C.SealTime; return k < .12 ? lerp(.6, 1.3, k / .12) : 1.3 * (1 - ease((k - .12) / .88)); }
+  return 0;
+}
+function burst() {
+  const fh = sealPoint(.5);
+  for (let i = 0; i < 90; i++) {
+    const d = nrm(V(rand(-1, 1), rand(-1, 1), rand(-.2, 1)));
+    spark(add(AURA.base, V(rand(-8, 8), rand(-8, 8), rand(5, 60))), mul(d, rand(120, 320)), rand(1.2, 2.6), rand(.6, 1.4), [1.4, 2.2, 3.4], -60, 1.8);
+  }
+  for (let i = 0; i < 40; i++) spark(fh.clone(), mul(nrm(V(rand(-1, 1), rand(-1, 1), rand(-1, 1))), rand(40, 120)), rand(.6, 1.2), rand(.4, .9), [.9, 2.6, .6], -40, 2.5);
+}
+
+// mise a jour des poses (poids lisses comme dans cl_fx.lua)
+function updatePoses(dt) {
+  const active = rite.phase >= PH.PREP && rite.phase <= PH.SEALED;
+  const tp = target.pose_, ep = elderN.pose_;
+  tp.seiza = lerp(tp.seiza, active ? 1 : 0, Math.min(1, dt * 4));
+  tp.look = lerp(tp.look, rite.phase === PH.MARK ? 1 : (rite.phase === PH.SEALED ? .4 : 0), Math.min(1, dt * 5));
+  tp.shake = lerp(tp.shake, rite.phase === PH.MARK ? 1 : 0, Math.min(1, dt * 6));
+  ep.elder = lerp(ep.elder, active ? 1 : 0, Math.min(1, dt * 5));
+  ep.reach = lerp(ep.reach, rite.phase === PH.MARK ? 1 : 0, Math.min(1, dt * 4));
+  ep.hover = rite.phase === PH.MARK ? ease((now - rite.t0 - .35) / .6) : 0;
+  ep.forehead = sealPoint(.5);
+}
+
+// =====================================================================================
+//  Camera : plans de cinema (portage de cl_view.lua) ou camera libre
+// =====================================================================================
+const view = { yaw: 145, pitch: 12, dist: 175, free: false };
+const cam = { from: null, change: 0, phase: -1, cur: null };
+function orbit() {
+  const look = V(-12, 0, 34);
+  return { pos: sub(look, mul(fwd(view.yaw, view.pitch), view.dist)), look, fov: 45 };
+}
+function shot() {
+  const tp = target.pos, cp = elderN.pos, axis = nrm(sub(tp, cp)), mid = mul(add(tp, cp), .5);
+  const side = mul(crs(axis, UP), -1);          // cote oppose au bras droit de l'ancien : rien ne cache le front
+  const el = now - rite.t0, p = rite.phase;
+  const fh = sealPoint(.5), faceF = fwd(target.yaw);
+  const diag = (deg) => nrm(add(mul(faceF, Math.cos(rad(deg))), mul(side, Math.sin(rad(deg)))));
+  if (p === PH.PREP) return { pos: add(add(mid, mul(side, 150)), V(0, 0, 58)), look: add(mid, V(0, 0, 38)), fov: 44 };
+  if (p === PH.AURA) {
+    const k = ease(el / C.AuraTime), dir = nrm(lerpV(side, diag(40), k));
+    return { pos: add(add(tp, mul(dir, lerp(140, 95, k))), V(0, 0, lerp(56, 44, k))), look: add(tp, V(0, 0, lerp(34, 30, k))), fov: lerp(44, 40, k) };
+  }
+  if (p === PH.MARK) {
+    const k = ease(el / C.MarkTime);
+    return { pos: add(add(fh, mul(diag(lerp(40, 26, k)), lerp(34, 20, k))), V(0, 0, -1.2)), look: add(fh, V(0, 0, -lerp(1.2, .4, k))), fov: lerp(30, 27, k) };
+  }
+  if (p === PH.SEALED) {
+    const k = ease(el / C.SealTime);
+    return { pos: add(add(fh, mul(diag(lerp(26, 55, k)), lerp(20, 85, k))), V(0, 0, lerp(-1.2, 14, k))),
+      look: lerpV(fh, add(tp, V(0, 0, 30)), k), fov: lerp(27, 40, k) };
+  }
+  if (p === PH.HOLD) {
+    const k = ease(el / C.HoldTime);
+    return { pos: add(add(fh, mul(diag(lerp(55, 30, k)), lerp(85, 46, k))), V(0, 0, lerp(14, 1, k))), look: add(fh, V(0, 0, -3)), fov: 36 };
+  }
+  return null;
+}
+function setCam(pos, look, fov) {
+  if (camera.aspect < 1.3) fov = 2 * Math.atan(Math.tan(rad(fov) / 2) * 1.3 / camera.aspect) * 180 / Math.PI;   // portrait : meme champ horizontal
+  camera.position.copy(S2T(pos)); camera.up.set(0, 1, 0); camera.lookAt(S2T(look));
+  if (Math.abs(camera.fov - fov) > .01) { camera.fov = fov; camera.updateProjectionMatrix(); }
+}
+function updateCamera() {
+  let s = (!view.free && rite.phase !== PH.NONE) ? shot() : null;
+  const want = s || orbit();
+  if (cam.phase !== rite.phase || cam.free !== view.free) {
+    cam.from = cam.cur; cam.change = now; cam.phase = rite.phase; cam.free = view.free;
+  }
+  let pos = want.pos, look = want.look, fov = want.fov;
+  if (rite.phase === PH.SEALED && now - flashStart < .5) {
+    const sh = (1 - (now - flashStart) / .5) * .9;
+    look = add(look, V(rand(-sh, sh), rand(-sh, sh), rand(-sh, sh)));
+  }
+  const k = ease((now - cam.change) / (s ? 1.0 : .9));
+  if (cam.from && k < 1) { pos = lerpV(cam.from.pos, pos, k); look = lerpV(cam.from.look, look, k); fov = lerp(cam.from.fov, fov, k); }
+  cam.cur = { pos, look, fov };
+  setCam(pos, look, fov);
+}
+
+// =====================================================================================
+//  Rendu des effets
+// =====================================================================================
+let camSrc = V();
+function updateFX(dt) {
+  const lvl = auraLevel(), l1 = Math.min(1, lvl);
+  AURA.level = lerp(AURA.level, lvl, Math.min(1, dt * 8));
+  const L = AURA.level, base = AURA.base;
+  const flick = .9 + .1 * Math.sin(now * 23) * Math.sin(now * 7.3);
+  flameMat.uniforms.uTime.value = now; flameMat.uniforms.uLevel.value = Math.min(1.25, L); flameMat.uniforms.uBase.value.copy(base);
+  flames.visible = L > .01;
+  const near = clamp((dist(camSrc, add(base, V(0, 0, 40))) - 40) / 80, 0, 1);   // les halos s'effacent quand la camera entre dans l'aura
+  column.forEach((s, k) => { s.position.copy(add(base, V(0, 0, 12 + k * 18))); const sz = (58 - k * 7) * L * flick; s.scale.set(sz, sz * 1.4, 1); s.material.opacity = .14 * Math.min(1, L) * near; s.visible = L > .01; });
+  core.position.copy(add(base, V(0, 0, 32))); core.scale.set(30 * L, 44 * L, 1); core.material.opacity = .22 * Math.min(1, L) * near; core.visible = L > .01;
+  const rr = C.AuraRadius * 1.8 * (.85 + .15 * Math.min(1, L)) * (1 + .04 * Math.sin(now * 6));
+  ring.position.copy(add(base, V(0, 0, 1))); ring.scale.set(rr * 2, rr * 2, 1); ring.rotation.z = now * .3; ringMat.uniforms.uAlpha.value = .9 * Math.min(1, L); ring.visible = L > .01;
+  auraLight.position.copy(add(base, V(0, 0, 40))); auraLight.intensity = 1.25 * L * flick;
+  bloom.strength = (.7 + .25 * Math.min(1, L)) * (rite.phase === PH.MARK ? .55 : 1);
+  // eclairs
+  boltsCore.reset(); boltsGlow.reset();
+  if (now >= nextBolt && L > .25) {
+    nextBolt = now + rand(.04, .09) / L;
+    const n = 1 + Math.floor(rand(0, 3));
+    for (let i = 0; i < n; i++) bolts.push(newBolt(base));
+    if (now >= nextCrackle) { nextCrackle = now + rand(.3, .8); play("crackle", .45, rand(.9, 1.25)); }
+  }
+  bolts = bolts.filter((b) => b.die > now);
+  for (const b of bolts) {
+    const n = b.pts.length;
+    boltsGlow.beam(b.pts, b.pts.map((_, i) => 7 * (1 - i / (n - 1) * .6)), camSrc);
+    boltsCore.beam(b.pts, b.pts.map((_, i) => b.w * (1 - i / (n - 1) * .6)), camSrc);
+  }
+  boltsCore.mesh.material.uniforms.uAlpha.value = Math.min(1, L); boltsGlow.mesh.material.uniforms.uAlpha.value = Math.min(1, L);
+  boltsCore.flush(); boltsGlow.flush();
+  // etincelles qui montent
+  if (L > .05) {
+    for (let i = 0; i < Math.floor(dt * 40 * L + Math.random()); i++) {
+      const a = rand(0, 6.28);
+      spark(add(base, V(Math.cos(a) * C.AuraRadius * .9, Math.sin(a) * C.AuraRadius * .9, rand(0, C.AuraHeight * .8))),
+        V(rand(-10, 10), rand(-10, 10), rand(40, 110)), rand(.6, 1.3), rand(.6, 1.3), [1.0, 1.7, 3.0], 30, .4);
+    }
+  }
+  // le sceau
+  const prog = markProgress();
+  sealMat.uniforms.uProgress.value = prog; sealGlowMat.uniforms.uProgress.value = prog;
+  sealMesh.visible = sealGlow.visible = prog > 0;
+  const hot = rite.phase === PH.MARK ? 1 : (rite.phase === PH.SEALED ? 1 - ease((now - rite.t0) / C.SealTime) : 0);
+  sealMat.uniforms.uHot.value = hot;
+  const camNear = clamp((dist(camSrc, sealPoint(.5)) - 12) / 40, .25, 1);   // en gros plan, le halo se fait discret
+  sealGlowMat.uniforms.uAlpha.value = (rite.phase === PH.MARK ? .75 : lerp(.08, .9, hot)) * (.85 + .15 * Math.sin(now * 5)) * camNear;
+  sealMat.uniforms.uShade.value = .55 + .45 * Math.min(1, L);           // le sceau prend la lumiere de l'aura
+  const drawing = rite.phase === PH.MARK && prog < 1;
+  sealSpark.visible = drawing;
+  if (drawing) {
+    const sp = sealPoint(prog); sealSpark.position.copy(sp); const s = rand(2.2, 3.2); sealSpark.scale.set(s, s, 1);
+    if (Math.random() < dt * 40) spark(sp.clone(), V(rand(-20, 20), rand(-20, 20), rand(-5, 25)), rand(.4, .8), rand(.2, .45), [1, 2.6, .7], -30, 2);
+  }
+  sealLight.position.copy(sealPoint(.5).add(mul(fwd(target.yaw), 6)));
+  sealLight.intensity = (drawing ? .35 : .5 * hot) * camNear;
+  // eclat final
+  const fk = (now - flashStart) / .8;
+  flash.visible = wave.visible = fk >= 0 && fk < 1;
+  if (flash.visible) {
+    flash.position.copy(sealPoint(.5)); const fs = 36 * (1 - ease(fk * 2)); flash.scale.set(fs, fs, 1); flash.material.opacity = .45 * (1 - fk) * camNear;
+    wave.position.copy(add(base, V(0, 0, 2))); const wr = lerp(20, 190, ease(fk)); wave.scale.set(wr * 2, wr * 2, 1); waveMat.uniforms.uAlpha.value = 1 - fk;
+  }
+  stepSparks(dt);
+  // lanternes qui vacillent
+  for (const l of lanterns) l.l.intensity = l.base * (.9 + .1 * Math.sin(now * 9 + l.seed) * Math.sin(now * 4.3 + l.seed * 2));
+}
+
+// =====================================================================================
+//  Interface et boucle
+// =====================================================================================
+function updateUI() {
+  const cine = rite.phase !== PH.NONE && !view.free;
+  document.body.classList.toggle("cine", rite.phase !== PH.NONE);
+  document.body.classList.toggle("titled", rite.phase >= PH.AURA);
+  $("play").textContent = rite.phase === PH.NONE ? (sealed ? "Rejouer la cérémonie" : "Lancer la cérémonie") : "Cérémonie en cours…";
+  $("play").disabled = rite.phase !== PH.NONE;
+  finalPass.uniforms.uVig.value = cine ? .72 : .55;
+}
+$("play").addEventListener("click", (e) => { startRite(); e.currentTarget.blur(); });
+$("free").addEventListener("click", (e) => {
+  view.free = !view.free;
+  e.currentTarget.textContent = "Caméra libre : " + (view.free ? "oui" : "non");
+  e.currentTarget.setAttribute("aria-pressed", view.free);
+  e.currentTarget.blur();
+});
+// pendant la ceremonie, la caméra libre reste accessible (le bouton se masque mais un glisser l'active)
+const canvas = renderer.domElement;
+let drag = null;
+canvas.addEventListener("pointerdown", (e) => { drag = { id: e.pointerId, x: e.clientX, y: e.clientY }; canvas.setPointerCapture(e.pointerId); });
+canvas.addEventListener("pointermove", (e) => {
+  if (!drag || drag.id !== e.pointerId) return;
+  const k = matchMedia("(pointer: coarse)").matches ? 1.4 : 1;
+  view.yaw -= (e.clientX - drag.x) * .3 * k; view.pitch = clamp(view.pitch + (e.clientY - drag.y) * .2 * k, -4, 60);
+  drag.x = e.clientX; drag.y = e.clientY;
+  if (rite.phase !== PH.NONE && !view.free) { view.free = true; $("free").textContent = "Caméra libre : oui"; }
+});
+const endDrag = (e) => { if (drag && drag.id === e.pointerId) drag = null; };
+canvas.addEventListener("pointerup", endDrag); canvas.addEventListener("pointercancel", endDrag);
+canvas.addEventListener("wheel", (e) => { view.dist = clamp(view.dist * (1 + e.deltaY * .001), 60, 600); e.preventDefault(); }, { passive: false });
+addEventListener("keydown", (e) => { if ((e.code === "Space" || e.code === "Enter") && rite.phase === PH.NONE) { startRite(); e.preventDefault(); } });
+
+function resize() {
+  const w = stage.clientWidth, h = stage.clientHeight;
+  renderer.setSize(w, h, false); composer.setSize(w, h);
+  bloom.resolution.set(w * .5, h * .5);
+  camera.aspect = w / h; camera.updateProjectionMatrix();
+  finalPass.uniforms.uAspect.value = w / h;
+}
+addEventListener("resize", resize);
+resize();
+
+function frame(dt) {
+  now += dt;
+  tickRite();
+  updatePoses(dt);
+  target.pose(now); elderN.pose(now);
+  updateCamera();
+  const cp = camera.position; camSrc = V(cp.x, -cp.z, cp.y);
+  updateFX(dt);
+  pMat.uniforms.scale.value = renderer.domElement.height / (2 * Math.tan(rad(camera.fov) / 2));
+  finalPass.uniforms.uTime.value = now % 10;
+  updateUI();
+  composer.render();
+}
+window.__advance = frame;
+window.__api = { startRite, view, get rite() { return rite; }, PH, target, elderN, sealPoint };
+let last = performance.now();
+function loop(t) {
+  const dt = clamp((t - last) / 1000, 0, .05);   // l'horodatage de la 1re image peut preceder performance.now()
+  last = t;
+  if (!window.__manual) frame(dt);
+  requestAnimationFrame(loop);
+}
+$("loading").hidden = true;
+requestAnimationFrame(loop);
+setTimeout(() => { if (!window.__manual && rite.phase === PH.NONE && !sealed) startRite(); }, 1500);   // la ceremonie se lance seule au chargement
+</script>
