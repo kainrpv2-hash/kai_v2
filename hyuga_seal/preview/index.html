@@ -103,7 +103,7 @@ body.cine .hud.fade { opacity: 0; pointer-events: none; }
 // =====================================================================================
 const C = {
   PrepTime: 1.3, AuraTime: 2.2, MarkTime: 2.6, SealTime: 1.8, HoldTime: 2.6,
-  ElderDistance: 27, AuraRadius: 24, AuraHeight: 96, SealWidth: 6.4, SealUp: 2.75,
+  ElderDistance: 27, AuraRadius: 20, AuraHeight: 70, SealWidth: 6.4, SealUp: 2.75,
 };
 const PH = { NONE: 0, PREP: 2, AURA: 3, MARK: 4, SEALED: 5, HOLD: 6 };
 const PHASE_TIME = { 2: C.PrepTime, 3: C.AuraTime, 4: C.MarkTime, 5: C.SealTime, 6: C.HoldTime };
@@ -185,7 +185,7 @@ function texFrom(name) {
   return t;
 }
 const TEX = {};
-for (const n of ["seal", "seal_glow", "flame", "glow", "spark", "ring", "bolt"]) TEX[n] = texFrom(n);
+for (const n of ["seal", "seal_glow", "flame", "glow", "spark", "ring"]) TEX[n] = texFrom(n);
 TEX.seal.encoding = THREE.sRGBEncoding;
 
 // materiau additif HDR (la couleur peut depasser 1 : c'est elle qui fait briller le bloom)
@@ -704,7 +704,7 @@ function sealPoint(u) {
 // =====================================================================================
 const AURA = { level: 0, base: V(0, 0, 0) };
 // langues de flamme : billboards cylindriques instancies, animes dans le shader
-const FLAMES = 220;
+const FLAMES = 100;
 const flameGeo = new THREE.InstancedBufferGeometry();
 flameGeo.copy(new THREE.PlaneGeometry(1, 1));
 flameGeo.instanceCount = FLAMES;
@@ -725,7 +725,7 @@ const flameMat = new THREE.ShaderMaterial({
       vec3 c = (modelMatrix * vec4(cS, 1.0)).xyz;
       vec3 toCam = cameraPosition - c; toCam.y = 0.0;
       vec3 right = normalize(cross(vec3(0.0, 1.0, 0.0), normalize(toCam + vec3(1e-4))));
-      float w = mix(9.0, 4.0, t) * (.6 + .4 * uLevel), h = mix(18.0, 34.0, t) * (.5 + .5 * uLevel);
+      float w = mix(6.5, 3.0, t) * (.6 + .4 * uLevel), h = mix(12.0, 24.0, t) * (.5 + .5 * uLevel);
       vec3 p = c + right * position.x * w + vec3(0.0, 1.0, 0.0) * (position.y + .45) * h;
       vUv = uv; vA = pow(sin(3.14159 * t), .8) * uLevel * smoothstep(30.0, 75.0, distance(c, cameraPosition)); vSeed = aSeed.z;   // s'efface pres de l'objectif
       gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
@@ -736,7 +736,7 @@ const flameMat = new THREE.ShaderMaterial({
       uv.x += sin(uv.y * 9.0 + uTime * 11.0 + vSeed * 30.0) * .06 * uv.y;
       float a = texture2D(map, uv).a;
       vec3 col = mix(uEdge, uCore, a * a);
-      gl_FragColor = vec4(col * a * vA * .42, 1.0);
+      gl_FragColor = vec4(col * a * vA * .26, 1.0);
     }`,
   transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
 });
@@ -755,52 +755,6 @@ const waveMat = addMat(TEX.ring, new THREE.Vector3(1.4, 2.4, 3.2));
 const wave = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), waveMat); wave.renderOrder = 7; world.add(wave);
 const flash = new THREE.Sprite(glowMat(0xd2ffbe, .45)); world.add(flash);
 const auraLight = new THREE.PointLight(0x3f7fff, 0, 420, 2); world.add(auraLight);
-
-// eclairs : bandes tournees vers la camera, regenerees toutes les 40 a 90 ms
-class Beams {
-  constructor(map, color, maxV) {
-    this.pos = new Float32Array(maxV * 3); this.uv = new Float32Array(maxV * 2); this.idx = new Uint32Array(maxV * 3);
-    this.geo = new THREE.BufferGeometry();
-    this.geo.setAttribute("position", new THREE.BufferAttribute(this.pos, 3).setUsage(THREE.DynamicDrawUsage));
-    this.geo.setAttribute("uv", new THREE.BufferAttribute(this.uv, 2).setUsage(THREE.DynamicDrawUsage));
-    this.geo.setIndex(new THREE.BufferAttribute(this.idx, 1).setUsage(THREE.DynamicDrawUsage));
-    this.mesh = new THREE.Mesh(this.geo, addMat(map, color));
-    this.mesh.frustumCulled = false; this.mesh.renderOrder = 9; world.add(this.mesh);
-    this.max = maxV; this.nv = 0; this.ni = 0;
-  }
-  reset() { this.nv = 0; this.ni = 0; }
-  beam(pts, widths, cam) {
-    let pl = -1, pr = -1;
-    for (let i = 0; i < pts.length; i++) {
-      if (this.nv + 2 > this.max) return;
-      const tg = nrm(sub(pts[Math.min(pts.length - 1, i + 1)], pts[Math.max(0, i - 1)]));
-      let side = crs(tg, nrm(sub(cam, pts[i])));
-      side = len(side) < 1e-4 ? V(1, 0, 0) : nrm(side);
-      const hw = widths[i] / 2;
-      const l = this.nv++, r = this.nv++;
-      this.pos.set([pts[i].x - side.x * hw, pts[i].y - side.y * hw, pts[i].z - side.z * hw], l * 3);
-      this.pos.set([pts[i].x + side.x * hw, pts[i].y + side.y * hw, pts[i].z + side.z * hw], r * 3);
-      this.uv.set([0, i / (pts.length - 1)], l * 2); this.uv.set([1, i / (pts.length - 1)], r * 2);
-      if (i > 0) { this.idx.set([pl, l, r, pl, r, pr], this.ni); this.ni += 6; }
-      pl = l; pr = r;
-    }
-  }
-  flush() {
-    this.geo.attributes.position.needsUpdate = true; this.geo.attributes.uv.needsUpdate = true; this.geo.index.needsUpdate = true;
-    this.geo.setDrawRange(0, this.ni);
-  }
-}
-const boltsCore = new Beams(TEX.bolt, new THREE.Vector3(1.5, 2.1, 3.0), 600);
-const boltsGlow = new Beams(TEX.bolt, new THREE.Vector3(.08, .22, .9), 600);
-let bolts = [], nextBolt = 0;
-function newBolt(base) {
-  const a = rand(0, 6.283), h = rand(0, C.AuraHeight * .5), n = 6 + Math.floor(rand(0, 4)), L = rand(30, 72), pts = [];
-  for (let i = 0; i <= n; i++) {
-    const t = i / n, aa = a + rand(-.35, .35) + t * rand(-.6, .6), rr = C.AuraRadius * rand(.55, 1.05);
-    pts.push(add(base, V(Math.cos(aa) * rr, Math.sin(aa) * rr, h + t * L + rand(-3, 3))));
-  }
-  return { pts, die: now + rand(.05, .11), w: rand(1.2, 2.4) };
-}
 
 // etincelles : points additifs simules sur le CPU
 const MAXP = 700;
@@ -876,7 +830,7 @@ $("sound").addEventListener("click", (e) => {
 // =====================================================================================
 //  Deroulement de la ceremonie (memes etapes que sv_core.lua)
 // =====================================================================================
-let now = 0, rite = { phase: PH.NONE, t0: 0 }, sealed = false, flashStart = -99, nextCrackle = 0;
+let now = 0, rite = { phase: PH.NONE, t0: 0 }, sealed = false, flashStart = -99;
 function setPhase(p) {
   rite.phase = p; rite.t0 = now;
   if (p === PH.PREP) play("rise", .9);
@@ -908,11 +862,11 @@ function auraLevel() {
 }
 function burst() {
   const fh = sealPoint(.5);
-  for (let i = 0; i < 90; i++) {
+  for (let i = 0; i < 30; i++) {
     const d = nrm(V(rand(-1, 1), rand(-1, 1), rand(-.2, 1)));
     spark(add(AURA.base, V(rand(-8, 8), rand(-8, 8), rand(5, 60))), mul(d, rand(120, 320)), rand(1.2, 2.6), rand(.6, 1.4), [1.4, 2.2, 3.4], -60, 1.8);
   }
-  for (let i = 0; i < 40; i++) spark(fh.clone(), mul(nrm(V(rand(-1, 1), rand(-1, 1), rand(-1, 1))), rand(40, 120)), rand(.6, 1.2), rand(.4, .9), [.9, 2.6, .6], -40, 2.5);
+  for (let i = 0; i < 14; i++) spark(fh.clone(), mul(nrm(V(rand(-1, 1), rand(-1, 1), rand(-1, 1))), rand(40, 120)), rand(.6, 1.2), rand(.4, .9), [.9, 2.6, .6], -40, 2.5);
 }
 
 // mise a jour des poses (poids lisses comme dans cl_fx.lua)
@@ -997,31 +951,15 @@ function updateFX(dt) {
   flameMat.uniforms.uTime.value = now; flameMat.uniforms.uLevel.value = Math.min(1.25, L); flameMat.uniforms.uBase.value.copy(base);
   flames.visible = L > .01;
   const near = clamp((dist(camSrc, add(base, V(0, 0, 40))) - 40) / 80, 0, 1);   // les halos s'effacent quand la camera entre dans l'aura
-  column.forEach((s, k) => { s.position.copy(add(base, V(0, 0, 12 + k * 18))); const sz = (58 - k * 7) * L * flick; s.scale.set(sz, sz * 1.4, 1); s.material.opacity = .14 * Math.min(1, L) * near; s.visible = L > .01; });
-  core.position.copy(add(base, V(0, 0, 32))); core.scale.set(30 * L, 44 * L, 1); core.material.opacity = .22 * Math.min(1, L) * near; core.visible = L > .01;
+  column.forEach((s, k) => { s.position.copy(add(base, V(0, 0, 12 + k * 18))); const sz = (58 - k * 7) * L * flick; s.scale.set(sz, sz * 1.4, 1); s.material.opacity = .06 * Math.min(1, L) * near; s.visible = L > .01; });
+  core.position.copy(add(base, V(0, 0, 32))); core.scale.set(30 * L, 44 * L, 1); core.material.opacity = .08 * Math.min(1, L) * near; core.visible = L > .01;
   const rr = C.AuraRadius * 1.8 * (.85 + .15 * Math.min(1, L)) * (1 + .04 * Math.sin(now * 6));
-  ring.position.copy(add(base, V(0, 0, 1))); ring.scale.set(rr * 2, rr * 2, 1); ring.rotation.z = now * .3; ringMat.uniforms.uAlpha.value = .9 * Math.min(1, L); ring.visible = L > .01;
-  auraLight.position.copy(add(base, V(0, 0, 40))); auraLight.intensity = 1.25 * L * flick;
-  bloom.strength = (.7 + .25 * Math.min(1, L)) * (rite.phase === PH.MARK ? .55 : 1);
-  // eclairs
-  boltsCore.reset(); boltsGlow.reset();
-  if (now >= nextBolt && L > .25) {
-    nextBolt = now + rand(.04, .09) / L;
-    const n = 1 + Math.floor(rand(0, 3));
-    for (let i = 0; i < n; i++) bolts.push(newBolt(base));
-    if (now >= nextCrackle) { nextCrackle = now + rand(.3, .8); play("crackle", .45, rand(.9, 1.25)); }
-  }
-  bolts = bolts.filter((b) => b.die > now);
-  for (const b of bolts) {
-    const n = b.pts.length;
-    boltsGlow.beam(b.pts, b.pts.map((_, i) => 7 * (1 - i / (n - 1) * .6)), camSrc);
-    boltsCore.beam(b.pts, b.pts.map((_, i) => b.w * (1 - i / (n - 1) * .6)), camSrc);
-  }
-  boltsCore.mesh.material.uniforms.uAlpha.value = Math.min(1, L); boltsGlow.mesh.material.uniforms.uAlpha.value = Math.min(1, L);
-  boltsCore.flush(); boltsGlow.flush();
+  ring.position.copy(add(base, V(0, 0, 1))); ring.scale.set(rr * 2, rr * 2, 1); ring.rotation.z = now * .3; ringMat.uniforms.uAlpha.value = .35 * Math.min(1, L); ring.visible = L > .01;
+  auraLight.position.copy(add(base, V(0, 0, 40))); auraLight.intensity = .55 * L * flick;
+  bloom.strength = (.55 + .1 * Math.min(1, L)) * (rite.phase === PH.MARK ? .6 : 1);
   // etincelles qui montent
   if (L > .05) {
-    for (let i = 0; i < Math.floor(dt * 40 * L + Math.random()); i++) {
+    for (let i = 0; i < Math.floor(dt * 12 * L + Math.random()); i++) {
       const a = rand(0, 6.28);
       spark(add(base, V(Math.cos(a) * C.AuraRadius * .9, Math.sin(a) * C.AuraRadius * .9, rand(0, C.AuraHeight * .8))),
         V(rand(-10, 10), rand(-10, 10), rand(40, 110)), rand(.6, 1.3), rand(.6, 1.3), [1.0, 1.7, 3.0], 30, .4);
@@ -1049,7 +987,7 @@ function updateFX(dt) {
   flash.visible = wave.visible = fk >= 0 && fk < 1;
   if (flash.visible) {
     flash.position.copy(sealPoint(.5)); const fs = 36 * (1 - ease(fk * 2)); flash.scale.set(fs, fs, 1); flash.material.opacity = .45 * (1 - fk) * camNear;
-    wave.position.copy(add(base, V(0, 0, 2))); const wr = lerp(20, 190, ease(fk)); wave.scale.set(wr * 2, wr * 2, 1); waveMat.uniforms.uAlpha.value = 1 - fk;
+    wave.position.copy(add(base, V(0, 0, 2))); const wr = lerp(20, 110, ease(fk)); wave.scale.set(wr * 2, wr * 2, 1); waveMat.uniforms.uAlpha.value = .4 * (1 - fk);
   }
   stepSparks(dt);
   // lanternes qui vacillent

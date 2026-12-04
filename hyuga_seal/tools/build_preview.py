@@ -12,7 +12,7 @@ import tempfile
 HERE = os.path.dirname(os.path.abspath(__file__))
 PREVIEW = os.path.join(HERE, "..", "preview")
 SND = os.path.join(HERE, "..", "gmod", "addon", "hyuga_seal", "sound", "hyuga_seal")
-NAMES = ["rise", "aura_loop", "crackle", "seal", "flash", "fade"]
+NAMES = ["rise", "aura_loop", "seal", "flash", "fade"]
 
 
 def sounds_js():

@@ -8,7 +8,7 @@ Contenu
   addon\hyuga_seal\            L'addon complet, pret a copier :
       lua\                     Arme "Sceau de l'oiseau en cage", ceremonie (serveur), poses, aura, camera
       materials\hyuga_seal\    Textures VTF + materiaux VMT (sceau redessine d'apres la video, aura)
-      sound\hyuga_seal\        Sons (chakra qui monte, aura, crepitements, gravure, eclat final)
+      sound\hyuga_seal\        Sons (chakra qui monte, aura, gravure, eclat final)
 
 Aucun modele a compiler : tout est en Lua, textures et sons.
 
@@ -35,8 +35,8 @@ En jeu
        Les bots acceptent tout seuls (pratique pour tester en solo : commande "bot").
     1. L'ancien vient se placer devant la cible. La cible s'assoit en seiza (a genoux,
        assise sur les talons, mains sur les cuisses). L'ancien forme le sceau a une main.
-    2. Une aura de chakra bleu monte autour de la cible : langues de flamme, eclairs qui
-       crepitent, anneau au sol, lumiere bleue qui eclaire les alentours.
+    2. Une aura de chakra bleu, discrete, monte autour de la cible : petites langues de flamme,
+       anneau au sol, legere lumiere bleue sur les alentours.
     3. L'ancien tend le bras, index et majeur poses sur le front, puis releve un peu la main.
        Le sceau se dessine sur le front de gauche a droite, comme dans la video : trait,
        volute, X, volute, trait. Lueur verte, point de feu qui trace le dessin.

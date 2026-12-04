@@ -2,7 +2,7 @@
 
 La cérémonie où la branche principale Hyûga grave le sceau de l'oiseau en cage (Kago no Tori no Juin) sur le front d'un membre de la branche secondaire. C'est un addon Garry's Mod pour serveur Naruto RP, accompagné d'une preview 3D jouable dans le navigateur.
 
-Le sceau est redessiné d'après la vidéo de référence : X vert aux bras évasés, deux volutes, deux traits effilés et contour noir, dessiné de gauche à droite avec une lueur verte. L'aura bleue qui crépite reprend la scène de la branche secondaire de la seconde vidéo.
+Le sceau est redessiné d'après la vidéo de référence : X vert aux bras évasés, deux volutes, deux traits effilés et contour noir, dessiné de gauche à droite avec une lueur verte. L'aura de chakra bleu reprend la scène de la branche secondaire de la seconde vidéo.
 
 Fan-art non commercial. Naruto © Masashi Kishimoto / Shueisha / Studio Pierrot.
 
@@ -17,7 +17,7 @@ Fan-art non commercial. Naruto © Masashi Kishimoto / Shueisha / Studio Pierrot.
 
 1. La cible accepte (E) ou refuse (R).
 2. Elle s'assoit en seiza. L'ancien forme le sceau à une main.
-3. L'aura de chakra bleu monte : flammes, éclairs, lumière bleue sur les alentours.
+3. Une aura de chakra bleu, discrète, monte autour de la cible.
 4. L'ancien pose deux doigts sur le front, puis le sceau se grave de gauche à droite.
 5. Éclat final, puis l'aura se dissipe. Le sceau reste sur le front et il est sauvegardé.
 

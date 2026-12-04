@@ -237,15 +237,6 @@ def tex_ring():
     return white_rgba(a * (1 - smoothstep(0.92, 1.0, r)))
 
 
-def tex_bolt():
-    """Profil d'un eclair (faisceau) : coeur fin tres lumineux, halo doux."""
-    W, H = 32, 64
-    x = (np.arange(W) + 0.5) / W * 2 - 1
-    a = np.clip(np.exp(-(x / 0.12) ** 2) + 0.45 * np.exp(-(x / 0.45) ** 2), 0, 1)
-    a = a * (1 - smoothstep(0.85, 1.0, np.abs(x)))
-    return white_rgba(np.repeat(a[None, :], H, axis=0))
-
-
 # --------------------------------------------------------------------------- VTF 7.2 (BGRA8888)
 
 def write_vtf(path, rgba, clamp=True):
@@ -295,7 +286,6 @@ TEXTURES = {
     "glow": (tex_glow, True),
     "spark": (tex_spark, True),
     "ring": (tex_ring, True),
-    "bolt": (tex_bolt, True),
 }
 
 
@@ -363,19 +353,6 @@ def snd_aura_loop():
     return norm(x[:-k], 0.6)
 
 
-def snd_crackle():
-    """Grésillement electrique : salves de claquements tres courts."""
-    n = int(0.7 * SR)
-    x = np.zeros(n)
-    for _ in range(26):
-        p = int(rng.uniform(0, n - 2000))
-        m = int(rng.uniform(150, 900))
-        burst = rng.standard_normal(m) * np.exp(-np.linspace(0, 6, m))
-        x[p:p + m] += burst * rng.uniform(0.3, 1.0)
-    x = bandpass(x, 1500, 9000) + 0.3 * bandpass(x, 200, 1200)
-    return norm(x * env(n, 0.005, 0.2), 0.7)
-
-
 def snd_seal():
     """Le sceau se grave : brulure qui grésille et note qui monte."""
     n = int(2.8 * SR)
@@ -408,7 +385,6 @@ def snd_fade():
 SOUNDS = {
     "rise": snd_rise,
     "aura_loop": snd_aura_loop,
-    "crackle": snd_crackle,
     "seal": snd_seal,
     "flash": snd_flash,
     "fade": snd_fade,

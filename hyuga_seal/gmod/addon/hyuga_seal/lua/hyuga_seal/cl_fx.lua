@@ -11,7 +11,6 @@ local MAT = {
 	glow  = Material("hyuga_seal/glow"),
 	spark = "hyuga_seal/spark",
 	ring  = Material("hyuga_seal/ring"),
-	bolt  = Material("hyuga_seal/bolt"),
 }
 local UP = Vector(0, 0, 1)
 
@@ -29,7 +28,7 @@ net.Receive("hyuga_seal_state", function()
 	if not IsValid(target) then return end
 	local rite = Rites[target]
 	if not rite then
-		rite = { target = target, bolts = {}, nextBolt = 0, nextCrackle = 0 }
+		rite = { target = target }
 		Rites[target] = rite
 	end
 	local prev = rite.phase
@@ -160,8 +159,8 @@ end
 
 -- Langues de flamme qui montent autour du corps
 local function EmitFlames(rite, base, level, dt)
-	rite.accFlame = (rite.accFlame or 0) + dt * 110 * level
-	rite.accSpark = (rite.accSpark or 0) + dt * 30 * level
+	rite.accFlame = (rite.accFlame or 0) + dt * 45 * level
+	rite.accSpark = (rite.accSpark or 0) + dt * 10 * level
 	local em = Emitter(base)
 	while rite.accFlame >= 1 do
 		rite.accFlame = rite.accFlame - 1
@@ -172,14 +171,14 @@ local function EmitFlames(rite, base, level, dt)
 		local p = em:Add(MAT.flame, pos)
 		if p then
 			local swirl = Vector(-math.sin(a), math.cos(a), 0) * math.Rand(10, 30)
-			p:SetVelocity(UP * math.Rand(70, 140) * (0.6 + 0.4 * level) + swirl - Vector(math.cos(a), math.sin(a), 0) * 8)
+			p:SetVelocity(UP * math.Rand(45, 90) * (0.6 + 0.4 * level) + swirl * 0.5 - Vector(math.cos(a), math.sin(a), 0) * 6)
 			p:SetDieTime(math.Rand(0.45, 0.8))
-			p:SetStartAlpha(math.min(255, 210 * level))
+			p:SetStartAlpha(math.min(255, 110 * level))
 			p:SetEndAlpha(0)
-			p:SetStartSize(math.Rand(5, 9))
-			p:SetEndSize(math.Rand(1, 3))
-			p:SetStartLength(math.Rand(22, 42) * (0.7 + 0.3 * level))
-			p:SetEndLength(math.Rand(6, 14))
+			p:SetStartSize(math.Rand(3, 5.5))
+			p:SetEndSize(math.Rand(0.5, 1.5))
+			p:SetStartLength(math.Rand(12, 24) * (0.7 + 0.3 * level))
+			p:SetEndLength(math.Rand(4, 8))
 			local rr2, gg, bb = LerpColor(math.Rand(0, 0.6), C.AuraColor, C.AuraCore)
 			p:SetColor(rr2, gg, bb)
 			p:SetAirResistance(30)
@@ -205,53 +204,6 @@ local function EmitFlames(rite, base, level, dt)
 	end
 end
 
--- Eclairs : lignes brisees qui montent le long de l'aura, regenerees tres vite
-local function NewBolt(base)
-	local a = math.Rand(0, math.pi * 2)
-	local h = math.Rand(0, C.AuraHeight * 0.5)
-	local pts = {}
-	local n = math.random(6, 9)
-	local len = math.Rand(30, 70)
-	for i = 0, n do
-		local t = i / n
-		local aa = a + math.Rand(-0.35, 0.35) + t * math.Rand(-0.6, 0.6)
-		local rr = C.AuraRadius * math.Rand(0.55, 1.05)
-		pts[#pts + 1] = base + Vector(math.cos(aa) * rr, math.sin(aa) * rr, h + t * len + math.Rand(-3, 3))
-	end
-	return { pts = pts, die = CurTime() + math.Rand(0.05, 0.11), w = math.Rand(1.2, 2.4) }
-end
-
-local function DrawBolts(rite, base, level, now)
-	if now >= rite.nextBolt and level > 0.25 then
-		rite.nextBolt = now + math.Rand(0.04, 0.09) / level
-		for _ = 1, math.random(1, 3) do rite.bolts[#rite.bolts + 1] = NewBolt(base) end
-		if now >= rite.nextCrackle then
-			rite.nextCrackle = now + math.Rand(0.3, 0.8)
-			local s = C.Sounds.Crackle
-			if s and s ~= "" and IsValid(rite.target) then rite.target:EmitSound(s, 62, math.random(90, 125), 0.55) end
-		end
-	end
-	render.SetMaterial(MAT.bolt)
-	for i = #rite.bolts, 1, -1 do
-		local b = rite.bolts[i]
-		if now > b.die then
-			table.remove(rite.bolts, i)
-		else
-			for pass = 1, 2 do
-				local wide = pass == 1
-				render.StartBeam(#b.pts)
-				for k, p in ipairs(b.pts) do
-					local t = (k - 1) / (#b.pts - 1)
-					local w = (wide and 7 or b.w) * (1 - t * 0.6)
-					local c = wide and C.AuraColor or C.AuraCore
-					render.AddBeam(p, w, t, Color(c.r, c.g, c.b, (wide and 110 or 255) * math.min(1, level)))
-				end
-				render.EndBeam()
-			end
-		end
-	end
-end
-
 hook.Add("PostDrawTranslucentRenderables", "HyugaSeal_Aura", function(depth, sky)
 	if depth or sky then return end
 	local now = CurTime()
@@ -267,15 +219,14 @@ hook.Add("PostDrawTranslucentRenderables", "HyugaSeal_Aura", function(depth, sky
 				local ac, cc = C.AuraColor, C.AuraCore
 				for k = 0, 3 do
 					local h = 10 + k * 18
-					local s = (70 - k * 8) * level * flick
-					render.DrawSprite(base + UP * h, s, s * 1.3, Color(ac.r, ac.g, ac.b, 90 * math.min(1, level)))
+					local s = (48 - k * 6) * level * flick
+					render.DrawSprite(base + UP * h, s, s * 1.3, Color(ac.r, ac.g, ac.b, 30 * math.min(1, level)))
 				end
-				render.DrawSprite(base + UP * 32, 34 * level, 46 * level, Color(cc.r, cc.g, cc.b, 120 * math.min(1, level)))
+				render.DrawSprite(base + UP * 32, 24 * level, 32 * level, Color(cc.r, cc.g, cc.b, 40 * math.min(1, level)))
 				-- anneau au sol
 				render.SetMaterial(MAT.ring)
 				local rr = (C.AuraRadius * 1.7) * (0.85 + 0.15 * math.min(1, level)) * (1 + 0.04 * math.sin(now * 6))
-				render.DrawQuadEasy(base + UP * 1, UP, rr * 2, rr * 2, Color(ac.r, ac.g, ac.b, 200 * math.min(1, level)), now * 20 % 360)
-				DrawBolts(rite, base, level, now)
+				render.DrawQuadEasy(base + UP * 1, UP, rr * 2, rr * 2, Color(ac.r, ac.g, ac.b, 80 * math.min(1, level)), now * 20 % 360)
 				EmitFlames(rite, base, math.min(1, level), dt)
 
 				-- lumiere dynamique : l'aura eclaire les alentours
@@ -283,9 +234,9 @@ hook.Add("PostDrawTranslucentRenderables", "HyugaSeal_Aura", function(depth, sky
 				if dl then
 					dl.pos = base + UP * 40
 					dl.r, dl.g, dl.b = ac.r, ac.g, ac.b
-					dl.brightness = 3.2 * level * flick
+					dl.brightness = 1.3 * level * flick
 					dl.decay = 1500
-					dl.size = 300 * math.min(1.2, level)
+					dl.size = 170 * math.min(1.2, level)
 					dl.dietime = now + 0.1
 				end
 			end
@@ -310,19 +261,19 @@ hook.Add("PostDrawTranslucentRenderables", "HyugaSeal_Aura", function(depth, sky
 			if rite.flashStart and now - rite.flashStart < 0.8 then
 				local k = (now - rite.flashStart) / 0.8
 				render.SetMaterial(MAT.ring)
-				local rr = Lerp(ease(k), 20, 170)
-				render.DrawQuadEasy(base + UP * 2, UP, rr * 2, rr * 2, Color(C.AuraCore.r, C.AuraCore.g, C.AuraCore.b, 255 * (1 - k)), 0)
+				local rr = Lerp(ease(k), 20, 110)
+				render.DrawQuadEasy(base + UP * 2, UP, rr * 2, rr * 2, Color(C.AuraCore.r, C.AuraCore.g, C.AuraCore.b, 110 * (1 - k)), 0)
 				local c = HYUGA.ForeheadFrame(target)
 				if c then
 					render.SetMaterial(MAT.glow)
-					local s = 60 * (1 - ease(k * 1.6))
+					local s = 30 * (1 - ease(k * 1.6))
 					render.DrawSprite(c, s, s, Color(C.SealColor.r, C.SealColor.g, C.SealColor.b, 255 * (1 - k)))
 					render.DrawSprite(c, s * 0.4, s * 0.4, Color(255, 255, 255, 255 * (1 - k)))
 				end
 				if not rite.burstDone then
 					rite.burstDone = true
 					local em = Emitter(base)
-					for _ = 1, 70 do
+					for _ = 1, 25 do
 						local p = em:Add(MAT.spark, base + UP * math.Rand(5, 60))
 						if p then
 							local d = VectorRand()

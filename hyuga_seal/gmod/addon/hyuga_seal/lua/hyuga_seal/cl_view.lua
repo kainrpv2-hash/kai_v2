@@ -148,7 +148,7 @@ hook.Add("RenderScreenspaceEffects", "HyugaSeal_Screen", function()
 		end
 	end
 	if best <= 0.01 then return end
-	DrawBloom(0.68, 1.6 * best, 9, 9, 2, 1.2, 0.75, 0.85, 1)
+	DrawBloom(0.75, 0.7 * best, 7, 7, 1, 1, 0.75, 0.85, 1)
 	DrawColorModify({
 		["$pp_colour_addr"] = 0, ["$pp_colour_addg"] = 0, ["$pp_colour_addb"] = 0.015 * best,
 		["$pp_colour_brightness"] = -0.03 * best, ["$pp_colour_contrast"] = 1 + 0.1 * best,
